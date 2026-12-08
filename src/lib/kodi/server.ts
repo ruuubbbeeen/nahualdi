@@ -2,10 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { paymentsFor } from "@/lib/kodi/inbox.server";
 import { allow, clientBucket } from "@/lib/kodi/limit";
 import { claimNonce } from "@/lib/kodi/replay";
-import { readPeyCookie } from "@/lib/kodi/session.server";
+import { readPeyCookie, signDemoLink, verifyDemoLink, writePeyCookie } from "@/lib/kodi/session.server";
 import { securePeyRequest } from "@/lib/kodi/tls";
-
-export { clearPeyKey, peySession, savePeyKey, signDemoCharge, verifyDemoCharge } from "@/lib/kodi/session.server";
 
 type QrInput = { amountCents: number; concept: string; numRef: string; expiration: number; forceDemo: boolean; nonce: string };
 type PushInput = { amountCents: number; concept: string; numRef: string; phone: string; forceDemo: boolean; nonce: string };
@@ -52,6 +50,38 @@ async function drawQr(text: string, width = 280): Promise<string> {
   const QRCode = mod.default ?? mod;
   return QRCode.toDataURL(text, { errorCorrectionLevel: "M", margin: 1, width, color: { dark: "#10211c", light: "#ffffff" } });
 }
+
+export const savePeyKey = createServerFn({ method: "POST" })
+  .validator((input: { key?: string }) => input)
+  .handler(async ({ data }) => {
+    if (!allow(clientBucket("llave"), 8, 10 * 60_000)) return { ok: false as const, error: "Demasiados intentos. Espera un momento." };
+    const key = String(data?.key ?? "").trim();
+    if (key.length < 12 || key.length > 200 || /[\s;,]/.test(key)) return { ok: false as const, error: "Esa llave se ve incompleta." };
+    writePeyCookie(key, 60 * 60 * 12);
+    return { ok: true as const };
+  });
+
+export const clearPeyKey = createServerFn({ method: "POST" })
+  .validator(() => ({}))
+  .handler(async () => {
+    writePeyCookie("", 0);
+    return { ok: true as const };
+  });
+
+export const peySession = createServerFn({ method: "POST" })
+  .validator(() => ({}))
+  .handler(async () => ({ live: readPeyCookie().length >= 12 }));
+
+export const signDemoCharge = createServerFn({ method: "POST" })
+  .validator((input: { amountCents?: number; concept?: string; who?: string; ref?: string; vaquita?: string; exp?: number }) => input)
+  .handler(async ({ data }) => {
+    if (!allow(clientBucket("enlace"), 40, 10 * 60_000)) return { ok: false as const, error: "Demasiados intentos. Espera un momento." };
+    return signDemoLink(data);
+  });
+
+export const verifyDemoCharge = createServerFn({ method: "POST" })
+  .validator((input: { amountCents?: number; concept?: string; who?: string; ref?: string; vaquita?: string; exp?: number; sig?: string }) => input)
+  .handler(async ({ data }) => verifyDemoLink(data));
 
 export const createCodiQr = createServerFn({ method: "POST" })
   .validator((input: QrInput) => input)
@@ -149,34 +179,5 @@ export const syncCodiCharge = createServerFn({ method: "POST" })
       return { ok: true, status: events.length > 0 ? "paid" : "pending", events };
     } catch {
       return { ok: true, status: "wait", events: [] };
-    }
-  });
-
-export const askKodi = createServerFn({ method: "POST" })
-  .validator((input: { question?: string }) => input)
-  .handler(async ({ data }) => {
-    const question = String(data?.question ?? "").trim().slice(0, 400);
-    if (!question) return { ok: false as const, error: "Escribe una duda." };
-    if (!allow(clientBucket("duda"), 30, 10 * 60_000)) return { ok: false as const, error: "Demasiadas dudas. Espera un momento." };
-    const apiKey = process.env.XAI_API_KEY;
-    if (!apiKey) return { ok: false as const, error: "Puedo las dudas de aquí: comisión, tiempos, CLABE, vaquita o si me apago." };
-    try {
-      const res = await fetch("https://api.x.ai/v1/chat/completions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "grok-3-mini",
-          max_tokens: 180,
-          messages: [
-            { role: "system", content: "Eres la mascota de Nahualdi. Español de México, breve, máximo 70 palabras. CoDi no cobra comisión. No inventes pagos." },
-            { role: "user", content: question },
-          ],
-        }),
-      });
-      const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-      const text = body.choices?.[0]?.message?.content?.trim();
-      return text ? { ok: true as const, text: text.slice(0, 500) } : { ok: false as const, error: "No pude responder. Intenta una de las dudas de aquí." };
-    } catch {
-      return { ok: false as const, error: "Se cortó la red. Pregúntame otra vez en un momento." };
     }
   });
