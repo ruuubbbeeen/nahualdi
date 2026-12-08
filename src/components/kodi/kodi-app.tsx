@@ -421,20 +421,20 @@ export function KodiApp() {
   const home = (!created || (!sessionLive && !asDemo));
   if (home) {
     return (
-      <main className="mx-auto grid max-w-lg gap-4 px-4 py-6">
+      <main className="mx-auto grid max-w-lg gap-3 px-4 py-4">
         <h1 className="font-display text-4xl">Bienvenido a <span className="text-gold">Nahualdi</span></h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
-        <p className="text-sm text-muted">Elige un ajolote. Se queda contigo y recibe cada cobro.</p>
+        <p className="text-justify text-sm text-muted">Elige a tu compañero. Se queda contigo y, cada vez que entre un pago, él lo recibe.</p>
         <ul className="grid gap-2">
           {PETS.map((option) => (
             <li key={option.id}>
-              <button type="button" className={"grid h-[6.75rem] w-full grid-cols-[4.5rem_1fr] items-center gap-3 rounded-2xl border p-2 text-left " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
-                <span className="pet-thumb">
-                  <img src={option.photo} alt="" width={72} height={72} decoding="async" fetchPriority={draftId === option.id ? "high" : "low"} className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
+              <button type="button" className={"grid w-full grid-cols-[3.75rem_1fr] items-center gap-3 rounded-2xl border p-2 text-left " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
+                <span className="pet-thumb" style={{ width: "3.75rem", height: "3.75rem" }}>
+                  <img src={option.photo} alt="" width={60} height={60} decoding="async" fetchPriority={draftId === option.id ? "high" : "low"} className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
                 </span>
                 <span className="min-w-0">
                   <span className="block font-semibold">{option.name}</span>
-                  <span className="line-clamp-4 text-sm leading-5 text-muted">{option.blurb}</span>
+                  <span className="line-clamp-3 text-justify text-sm leading-5 text-muted">{option.blurb}</span>
                 </span>
               </button>
             </li>
@@ -444,12 +444,12 @@ export function KodiApp() {
           Llave de Pey
           <input className={field} type="password" autoComplete="off" value={apiDraft} placeholder="Pégala aquí para poder cobrar" onChange={(e) => setApiDraft(e.target.value)} />
         </label>
-        <div className="grid gap-1 text-sm text-muted">
+        <div className="grid gap-1 text-justify text-sm text-muted">
           <p className="font-semibold text-fg">Cómo entrar</p>
-          <p>1. Elige a tu ajolote. Ese se queda contigo.</p>
-          <p>2. Pega tu llave de Pey y toca Entrar. El QR sí es CoDi. La llave no se queda en la página.</p>
-          <p>3. Si todavía no tienes llave, toca Demo. Nadie paga.</p>
-          <p>4. Si regresas al inicio, hay que elegir otra vez: llave o demo.</p>
+          <p>1. Elige a tu ajolote. Ese se queda contigo y es quien recibe cada pago.</p>
+          <p>2. Si ya tienes llave de Pey, pégala y toca Entrar. Así el QR cobra de verdad, desde el banco de quien paga. La llave no se queda en la página.</p>
+          <p>3. Si todavía no tienes llave, toca Demo. Puedes probar todo con calma: nadie paga y no se mueve dinero.</p>
+          <p>4. Si vuelves al inicio, se borra lo de esta vez. Hay que elegir otra vez al ajolote y, si quieres cobrar de verdad, pegar la llave de nuevo.</p>
         </div>
         {error && <p className="text-sm text-gold">{error}</p>}
         <button
@@ -489,7 +489,7 @@ export function KodiApp() {
           Demo
         </button>
         <p className="text-xs text-muted">Equipo dunfunk.</p>
-        <button type="button" className={ghost + " justify-self-center"} onClick={() => setGrc(true)}>Privacidad y cumplimiento</button>
+        <button type="button" className={ghost} onClick={() => setGrc(true)}>Privacidad y cumplimiento</button>
         {grc && <GrcNotice onClose={() => setGrc(false)} />}
       </main>
     );
@@ -541,7 +541,7 @@ export function KodiApp() {
           {tab === "cobrar" && (
             <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const cents = pesosToCents(amountIn); if (cents == null) return setError("Escribe un monto, como 85."); void openCharge({ amountCents: cents, concept: conceptIn, counterparty: whoIn, vaquitaId: null, forceDemo: !sessionLive }); }}>
               <h2 className="font-display text-2xl">Cobrar</h2>
-              <p className="text-sm text-muted">Sale un QR de CoDi. Cuando paguen, tu mascota lo recibe y te enseña el ticket.</p>
+              <p className="text-justify text-sm text-muted">Escribe cuánto es y por qué. Enseñale el QR a quien paga y lo cubre desde su banco. Cuando caiga, tu mascota lo recibe, te deja el ticket y sale a combatir.</p>
               <label className="text-sm">Monto<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={amountIn} onChange={(e) => setAmountIn(e.target.value)} /></span></label>
               <label className="text-sm">Por qué<input className={field} value={conceptIn} onChange={(e) => setConceptIn(e.target.value)} /></label>
               <label className="text-sm">Quién paga<input className={field} value={whoIn} onChange={(e) => setWhoIn(e.target.value)} /></label>
@@ -607,7 +607,7 @@ export function KodiApp() {
               })();
             }}>
               <h2 className="font-display text-2xl">Enviar</h2>
-              <p className="text-sm text-muted">No sacamos dinero de tu cuenta. Le llega un aviso CoDi para que pague desde su banco, y un QR por si prefiere escanear.</p>
+              <p className="text-justify text-sm text-muted">Escribe cuánto te deben, a quién y su celular. Le llega un aviso para pagar desde su banco, y un QR por si prefiere escanear. De tu cuenta no sale nada. Aquí ves si ya pagó.</p>
               <label className="text-sm">Monto<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={amountOut} onChange={(e) => setAmountOut(e.target.value)} /></span></label>
               <label className="text-sm">Por qué<input className={field} value={conceptOut} onChange={(e) => setConceptOut(e.target.value)} /></label>
               <label className="text-sm">A quién<input className={field} value={whoOut} onChange={(e) => setWhoOut(e.target.value)} /></label>
@@ -653,7 +653,7 @@ export function KodiApp() {
             <div className="grid gap-4">
               <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const goal = pesosToCents(vaquitaGoal); const share = pesosToCents(vaquitaShare); if (goal == null || share == null || share > goal) return setError("La parte de cada quien no puede ser mayor que la meta."); setError(null); const id = useKodi.getState().createVaquita({ title: vaquitaTitle, goalCents: goal, shareCents: share }); setVaquitaFocus(id); }}>
                 <h2 className="font-display text-2xl">Vaquita</h2>
-                <p className="text-sm text-muted">Manda el cobro por WhatsApp. Aquí ves si esa parte ya cayó.</p>
+                <p className="text-justify text-sm text-muted">Pon para qué es, la meta y la parte de cada quien. Tú pagas la tuya con el QR y a los demás les mandas la suya por WhatsApp. Aquí ves quién ya puso su parte.</p>
                 <label className="text-sm">Para qué<input className={field} value={vaquitaTitle} onChange={(e) => setVaquitaTitle(e.target.value)} /></label>
                 <label className="text-sm">Meta<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={vaquitaGoal} onChange={(e) => setVaquitaGoal(e.target.value)} /></span></label>
                 <label className="text-sm">Parte de cada quien<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={vaquitaShare} onChange={(e) => setVaquitaShare(e.target.value)} /></span></label>
@@ -717,7 +717,7 @@ export function KodiApp() {
                             </div>
                           );
                         })}
-                        {v.invites.length === 0 && <p className="text-sm text-muted">Aquí van las personas a las que les mandes su parte.</p>}
+                        {v.invites.length === 0 && <p className="text-justify text-sm text-muted">Cuando le mandes su parte a alguien, su nombre aparece aquí y ves si ya pagó.</p>}
                         <input className={field} placeholder="Nombre" value={draft.name} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, name: e.target.value } })} />
                         <input className={field} placeholder="Celular" value={draft.phone} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, phone: e.target.value } })} />
                         <button type="button" className={ghost} onClick={() => {
@@ -767,18 +767,18 @@ export function KodiApp() {
           {tab === "dudas" && (
             <div className="grid gap-3">
               <h2 className="font-display text-2xl">Dudas</h2>
-              <p className="text-sm text-muted">Toca una duda para ver la respuesta. Si te queda otra, escríbele al equipo.</p>
+              <p className="text-justify text-sm text-muted">Toca una pregunta si algo no te queda claro. Si todavía te queda otra, escríbele al equipo.</p>
               <div className="flex flex-wrap gap-2">
                 {TOPICS.map((item) => (
                   <button key={item.q} type="button" className={ghost + (doubt === item.q ? " border-gold" : "")} onClick={() => setDoubt((current) => (current === item.q ? null : item.q))}>{item.q}</button>
                 ))}
               </div>
               {TOPICS.filter((item) => item.q === doubt).map((item) => (
-                <p key={item.q} className="rounded-2xl bg-bg px-3 py-2 text-sm">{item.a}</p>
+                <p key={item.q} className="rounded-2xl bg-bg px-3 py-2 text-justify text-sm">{item.a}</p>
               ))}
               <div className="rounded-2xl border border-line bg-bg p-3 text-sm">
                 <p className="font-semibold">Equipo dunfunk</p>
-                <p className="mt-1 text-muted">Si tienes más dudas, contáctanos.</p>
+                <p className="mt-1 text-justify text-muted">Si te queda otra duda, escríbenos. Te leemos con calma.</p>
                 <a className="mt-2 inline-flex min-h-11 items-center font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>
               </div>
             </div>
@@ -787,8 +787,8 @@ export function KodiApp() {
         {(tab === "cobrar" || tab === "vaquita") && (
         <div className="rounded-3xl border border-line bg-surface p-4">
           <h2 className="font-display text-2xl">Tus pagos</h2>
-          <p className="text-sm text-muted">Toca uno. El detalle y el ticket salen ahí mismo.</p>
-          {movements.length === 0 && <p className="mt-3 text-sm text-muted">Cuando entre o salga dinero, va a aparecer aquí.</p>}
+          <p className="text-justify text-sm text-muted">Toca un pago para ver quién fue, la referencia y el ticket. Desde ahí lo imprimes o lo mandas por WhatsApp.</p>
+          {movements.length === 0 && <p className="mt-3 text-sm text-muted">Cuando alguien te pague, el cobro aparece aquí.</p>}
           <ul className="mt-3 grid gap-2">
             {movements.map((m) => (
               <li key={m.id} className="pay-row">
@@ -827,7 +827,7 @@ export function KodiApp() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Volver al inicio">
           <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4">
             <h2 className="font-display text-2xl">¿Volver al inicio?</h2>
-            <p className="text-sm text-muted">Se borra todo: los pagos, la vaquita, las monedas y la mascota. Regresas al inicio de la app y hay que elegir otra vez.</p>
+            <p className="text-justify text-sm text-muted">Se borra todo: los pagos, la vaquita, las monedas y la mascota. Regresas al inicio de la app y hay que elegir otra vez.</p>
             <button type="button" className={primary} onClick={() => {
               setResetAsk(false);
               setAsDemo(false);
@@ -904,7 +904,7 @@ export function KodiApp() {
               how: sourceLabel(picked.source),
             }) }} />
             <button type="button" className={primary} onClick={sendToPrinter}>Imprimir</button>
-            <ol className="grid gap-1 text-sm text-muted">
+            <ol className="grid gap-1 text-justify text-sm text-muted">
               <li>1. Si no se abre la ventana, permite las ventanas emergentes.</li>
               <li>2. Prende la impresora y conéctala al mismo Wi-Fi.</li>
               <li>3. Si no sale, manda el ticket por WhatsApp.</li>
@@ -964,7 +964,7 @@ function GrcNotice({ onClose }: { onClose: () => void }) {
       <div className="grid max-h-[80vh] w-full max-w-[28rem] grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-3 overflow-hidden rounded-3xl border border-line bg-surface p-4 text-sm">
         <h2 className="font-display text-2xl">Privacidad y cumplimiento</h2>
         <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_0.5rem] gap-3">
-        <div ref={box} className="grid gap-3 overflow-auto" onScroll={measure}>
+        <div ref={box} className="grid gap-3 overflow-auto text-justify" onScroll={measure}>
         <p className="text-muted">Aviso de privacidad y controles del puesto. Equipo dunfunk.</p>
         <p><span className="font-semibold">Responsable. </span>Equipo dunfunk. Puedes ejercer tus derechos ARCO: acceso, rectificación, cancelación y oposición. Escríbenos a <a className="font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>. Nahualdi no es un banco y no guarda el dinero.</p>
         <p><span className="font-semibold">Qué datos usamos. </span>El nombre de quien paga, el celular si tú lo escribes, el concepto, el monto y la referencia. La llave de Pey se cifra y no se queda en esta página.</p>

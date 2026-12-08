@@ -30,9 +30,9 @@ export function RpgPanel() {
   return (
     <div className="grid gap-4">
       <div className="grid items-stretch gap-4 sm:grid-cols-[minmax(0,1fr)_18rem]">
-        <div>
+        <div className="flex h-full flex-col">
           <h2 className="font-display text-2xl">Batalla</h2>
-          <p className="text-sm text-muted">Cuando cae un pago, {pet.name} combate solo. Tú nada más eliges el ataque. Si gana, te deja un consejo para cuidar el dinero.</p>
+          <p className="mt-1 text-justify text-sm text-muted">Esto no mueve tu dinero. El pago ya entró: el combate es la forma en que {pet.name} lo celebra contigo.</p>
           <div className="mt-3 grid gap-1.5">
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="font-semibold">{titleFor(wins, pet.id)}</span>
@@ -42,6 +42,12 @@ export function RpgPanel() {
               <div className="h-full bg-gold transition-[width] duration-500" style={{ width: `${Math.round(stage.progress * 100)}%` }} />
             </div>
             <p className="text-sm text-muted">{record}{stage.next ? ` La barra va hacia ${stage.next}.` : " Ya está en la última etapa."}</p>
+          </div>
+          <div className="mt-4 grid flex-1 content-between gap-2 text-justify text-sm text-muted">
+            <p><span className="font-semibold text-fg">1. Elige el ataque. </span>Son tres y uno le gana a otro, como piedra, papel o tijera. Abajo ves a cuál ataque del rival le gana el tuyo.</p>
+            <p><span className="font-semibold text-fg">2. Cobra con calma. </span>Cuando el dinero cae, {pet.name} combate solo. No tienes que apretar nada más.</p>
+            <p><span className="font-semibold text-fg">3. Mira el resultado. </span>Si gana, el rival suelta 1, 2 o 3 monedas y te deja un consejo para cuidar lo que cobraste. Si pierde, el pago sigue siendo tuyo.</p>
+            <p><span className="font-semibold text-fg">4. Crece contigo. </span>Cada pago llena la barra. {pet.name} va dejando el huevo y se hace más grande. Las monedas, más adelante, sirven para boletos de rifa.</p>
           </div>
         </div>
         <div className="flex h-full flex-col items-center gap-3 rounded-2xl border border-line bg-bg p-3 text-center">
@@ -60,7 +66,7 @@ export function RpgPanel() {
       <div className="grid gap-2">
         <h3 className="font-semibold">Tu ataque · {pet.name}</h3>
         <div className="flex items-end justify-between gap-3">
-          <p className="text-sm text-muted">{first.name} vence a {foeB}, {second.name} a {foeC} y {third.name} a {foeA}.</p>
+          <p className="text-justify text-sm text-muted">{first.name} vence a {foeB}, {second.name} a {foeC} y {third.name} a {foeA}.</p>
           <p className="shrink-0 text-sm font-semibold text-gold">Tienes {coins} {coins === 1 ? "moneda" : "monedas"}</p>
         </div>
         <div className="grid grid-cols-3 gap-2">
@@ -83,7 +89,7 @@ export function RpgPanel() {
         </div>
         <div className="rounded-2xl border border-line bg-bg px-3 py-3 text-sm">
           <p className="font-semibold">Rifas</p>
-          <p className="mt-1 text-muted">Próximamente, con tus monedas compras boletos para las rifas. Premiamos que cobres con la app y que tu mascota vaya creciendo.</p>
+          <p className="mt-1 text-justify text-muted">Estas monedas son para después. Próximamente las cambias por boletos de rifa. El premio es para quien cobra con la app y deja crecer a su mascota.</p>
         </div>
       </div>
     </div>
@@ -110,7 +116,7 @@ export function BattlePlay({ battle, paid, onClose }: { battle: BattleReport; pa
           )}
         </div>
       </div>
-      {battle.tip && <p className="rounded-2xl bg-bg px-3 py-2 text-sm">Consejo. {battle.tip}</p>}
+      {battle.tip && <p className="rounded-2xl bg-bg px-3 py-2 text-justify text-sm">Consejo. {battle.tip}</p>}
       <button type="button" className="inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-4 font-semibold text-ink" onClick={onClose}>
         Ya vi
       </button>
