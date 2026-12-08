@@ -82,6 +82,7 @@ export function KodiApp() {
   const [inviteDraft, setInviteDraft] = useState<Record<string, { name: string; phone: string }>>({});
   const [calm, setCalm] = useState(false);
   const [grc, setGrc] = useState(false);
+  const [resetAsk, setResetAsk] = useState(false);
   const [vaquitaFocus, setVaquitaFocus] = useState<string | null>(null);
   const vaquitaOpen = useRef(false);
   const heldBattle = useRef<BattleReport | null>(null);
@@ -816,52 +817,63 @@ export function KodiApp() {
         )}
       </section>
       <div className="flex flex-wrap items-center justify-center gap-2">
-      <button type="button" className={ghost} onClick={() => {
-        setAsDemo(false);
-        setSessionLive(false);
-        liveQueue.current = [];
-        writePendingCharges([]);
-        setWatch(null);
-        setOpenQr(null);
-        setSent(null);
-        setEnvioQr({});
-        setOpenEnvioQr(null);
-        setBattle(null);
-        heldBattle.current = null;
-        setReceipt(null);
-        setPickedId(null);
-        setError(null);
-        setPrinterHelp(false);
-        setPayState("wait");
-        setPayTries(0);
-        setInviteDraft({});
-        setVaquitaFocus(null);
-        setLinkNote(null);
-        setWaPhone("");
-        setApiDraft("");
-        setDraftId("kodi");
-        setAmountIn("85");
-        setConceptIn("Tacos al pastor");
-        setWhoIn("Cliente del puesto");
-        setAmountOut("120");
-        setConceptOut("Renta de la semana");
-        setWhoOut("Diego");
-        setPhoneOut("5512345678");
-        setVaquitaTitle("Pastel de la oficina");
-        setVaquitaGoal("600");
-        setVaquitaShare("200");
-        setTab("cobrar");
-        setBusy(false);
-        setGrc(false);
-        writeSessionDemo(false);
-        void clearPeyKey({ data: {} });
-        useKodi.getState().reopenPick();
-      }}>
+      <button type="button" className={ghost} onClick={() => setResetAsk(true)}>
         Volver al inicio
       </button>
       <button type="button" className={ghost} onClick={() => setGrc(true)}>Privacidad y cumplimiento</button>
       </div>
       {grc && <GrcNotice onClose={() => setGrc(false)} />}
+      {resetAsk && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Volver al inicio">
+          <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4">
+            <h2 className="font-display text-2xl">¿Volver al inicio?</h2>
+            <p className="text-sm text-muted">Se borra todo: los pagos, la vaquita, las monedas y la mascota. Regresas al inicio de la app y hay que elegir otra vez.</p>
+            <button type="button" className={primary} onClick={() => {
+              setResetAsk(false);
+              setAsDemo(false);
+              setSessionLive(false);
+              liveQueue.current = [];
+              writePendingCharges([]);
+              setWatch(null);
+              setOpenQr(null);
+              setSent(null);
+              setEnvioQr({});
+              setOpenEnvioQr(null);
+              setBattle(null);
+              heldBattle.current = null;
+              setReceipt(null);
+              setPickedId(null);
+              setError(null);
+              setPrinterHelp(false);
+              setPayState("wait");
+              setPayTries(0);
+              setInviteDraft({});
+              setVaquitaFocus(null);
+              setLinkNote(null);
+              setWaPhone("");
+              setApiDraft("");
+              setDraftId("kodi");
+              setAmountIn("85");
+              setConceptIn("Tacos al pastor");
+              setWhoIn("Cliente del puesto");
+              setAmountOut("120");
+              setConceptOut("Renta de la semana");
+              setWhoOut("Diego");
+              setPhoneOut("5512345678");
+              setVaquitaTitle("Pastel de la oficina");
+              setVaquitaGoal("600");
+              setVaquitaShare("200");
+              setTab("cobrar");
+              setBusy(false);
+              setGrc(false);
+              writeSessionDemo(false);
+              void clearPeyKey({ data: {} });
+              useKodi.getState().reopenPick();
+            }}>Sí, borrar y volver</button>
+            <button type="button" className={ghost} onClick={() => setResetAsk(false)}>Cancelar</button>
+          </div>
+        </div>
+      )}
       {picked && <article id="nahualdi-ticket" className="nahualdi-ticket" dangerouslySetInnerHTML={{ __html: receiptHtml({
         direction: picked.direction,
         amount: money(picked.amountCents),
