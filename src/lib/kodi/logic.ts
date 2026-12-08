@@ -27,6 +27,16 @@ export type Vaquita = {
   celebrated: boolean;
 };
 
+export type Envio = {
+  id: string;
+  who: string;
+  phone: string;
+  amountCents: number;
+  concept: string;
+  numRef: string;
+  at: number;
+};
+
 export type ChatMsg = { id: string; role: "kodi" | "user"; text: string };
 
 export const INTRO_LINE = "Elige a tu compañero. Cada cobro lo recibe él, y te dice qué pasó.";
@@ -136,6 +146,10 @@ export function vaquitaNote(input: { who: string; amount: string; title: string;
   if (input.demo) lines.push("", "Es una prueba de Nahualdi, así que todavía no hay que pagar.");
   lines.push("", "Gracias por sumarte.");
   return lines.join("\n");
+}
+
+export function inviteSettled(invite: { numRef: string; name: string }, contributions: { numRef: string; name: string }[]): boolean {
+  return contributions.some((row) => row.numRef !== "" && row.numRef === invite.numRef);
 }
 
 export function xpFor(cents: number): number {

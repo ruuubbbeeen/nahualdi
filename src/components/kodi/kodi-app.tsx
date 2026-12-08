@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, QrCode, Send, Swords, Users } from "lucide-react";
 import { BattlePlay, RpgPanel } from "@/components/kodi/rpg-panel";
 import { answerLocal } from "@/lib/kodi/faq";
-import { chargeNote, makeRef, money, pesosToCents, sourceLabel, stageFor, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
+import { chargeNote, inviteSettled, makeRef, money, pesosToCents, sourceLabel, stageFor, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
 import { PETS, petById, type SpeciesId, type TypeId } from "@/lib/kodi/pets";
 import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
 import { type BattleReport } from "@/lib/kodi/rpg";
@@ -40,6 +40,7 @@ export function KodiApp() {
   const created = useKodi((s) => s.created);
   const xp = useKodi((s) => s.xp);
   const movements = useKodi((s) => s.movements);
+  const envios = useKodi((s) => s.envios);
   const vaquitas = useKodi((s) => s.vaquitas);
   const chat = useKodi((s) => s.chat);
   const lastLine = useKodi((s) => s.lastLine);
@@ -64,7 +65,8 @@ export function KodiApp() {
   const [phoneOut, setPhoneOut] = useState("5512345678");
   const [openQr, setOpenQr] = useState<{ id: string; qrDataUrl: string; amountCents: number; concept: string; counterparty: string; numRef: string; vaquitaId: string | null; mode: "demo" | "live" } | null>(null);
   const [sent, setSent] = useState<{ id: string; qrDataUrl: string; amountCents: number; concept: string; who: string; numRef: string; phone: string; mode: "demo" | "live" } | null>(null);
-  const [showSentQr, setShowSentQr] = useState(false);
+  const [envioQr, setEnvioQr] = useState<Record<string, { id: string; qrDataUrl: string; mode: "demo" | "live" }>>({});
+  const [openEnvioQr, setOpenEnvioQr] = useState<string | null>(null);
   const [watch, setWatch] = useState<{ qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null } | null>(null);
   const [payState, setPayState] = useState<"wait" | "pending" | "paid">("wait");
   const [payTries, setPayTries] = useState(0);
@@ -166,8 +168,28 @@ export function KodiApp() {
     const vaquita = params.get("vaquita") || "";
     const caja = params.get("caja") || "";
     void verifyDemoCharge({ data: { amountCents: cents, concept, who, ref, vaquita, exp, sig, caja } }).then((res) => {
-      if (res.ok) sessionStorage.setItem(seen, "1");
-      setLinkNote(res.ok ? "Listo. Ya le avisamos a quien armó la vaquita. Este enlace no se puede usar otra vez." : "Ese enlace ya se usó o ya venció.");
+      if (!res.ok) return setLinkNote("Ese enlace ya se usó o ya venció.");
+      sessionStorage.setItem(seen, "1");
+      setLinkNote("Listo. Ya le avisamos a quien armó la vaquita. Este enlace no se puede usar otra vez.");
+      if (!vaquita || !useKodi.getState().vaquitas.some((row) => row.id === vaquita)) return;
+      const result = useKodi.getState().receive({
+        id: `caja-${vaquita}-${ref}`,
+        amountCents: cents,
+        concept,
+        counterparty: who,
+        numRef: ref,
+        source: "aviso",
+        qrId: null,
+        vaquitaId: vaquita,
+        direction: "in",
+      });
+      if (!result.added) return;
+      setPickedId(`caja-${vaquita}-${ref}`);
+      setReceipt({ direction: "in", amountCents: cents, concept, counterparty: who, source: "aviso", numRef: ref });
+      if (result.battle) {
+        if (vaquitaOpen.current) heldBattle.current = result.battle;
+        else setBattle(result.battle);
+      }
     });
   }, [booted]);
 
@@ -205,10 +227,15 @@ export function KodiApp() {
         .catch(() => {});
     };
     pull();
-    const timer = window.setInterval(pull, 8000);
+    const timer = window.setInterval(pull, 4000);
+    const wake = () => {
+      if (!document.hidden) pull();
+    };
+    document.addEventListener("visibilitychange", wake);
     return () => {
       stop = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", wake);
     };
   }, [booted, created, vaquitas.length]);
 
@@ -501,6 +528,7 @@ export function KodiApp() {
             </form>
           )}
           {tab === "enviar" && (
+            <div className="grid gap-3">
             <form className="grid gap-3" onSubmit={(e) => {
               e.preventDefault();
               const cents = pesosToCents(amountOut);
@@ -518,6 +546,8 @@ export function KodiApp() {
                     return setError(qr.error);
                   }
                   setSent({ id: qr.id, qrDataUrl: qr.qrDataUrl, amountCents: cents, concept: conceptOut, who: whoOut, numRef, phone, mode: qr.mode });
+                  setEnvioQr((prev) => ({ ...prev, [numRef]: { id: qr.id, qrDataUrl: qr.qrDataUrl, mode: qr.mode } }));
+                  useKodi.getState().addEnvio({ who: whoOut, phone, amountCents: cents, concept: conceptOut, numRef });
                   const blob = await (await fetch(qr.qrDataUrl)).blob();
                   const file = new File([blob], "cobro-nahualdi.png", { type: "image/png" });
                   const warm = chargeNote({ who: whoOut, amount: money(cents), concept: conceptOut, ref: numRef, demo: qr.mode === "demo" });
@@ -551,19 +581,44 @@ export function KodiApp() {
               <label className="text-sm">Su celular<input className={field} inputMode="tel" value={phoneOut} onChange={(e) => setPhoneOut(e.target.value)} /></label>
               {error && <p className="text-sm text-gold">{error}</p>}
               <button className={primary} disabled={busy}>{busy ? "Enviando…" : "Enviar aviso y QR"}</button>
-              {sent && (
-                <div className="grid gap-2">
-                  <p className="text-sm">Aviso para {sent.phone}. Ref {sent.numRef}.</p>
-                  <button type="button" className={ghost} onClick={() => setShowSentQr((v) => !v)}>{showSentQr ? "Ocultar QR" : "Ver el QR que se envía"}</button>
-                  {showSentQr && <img src={sent.qrDataUrl} alt="QR para escanear" className="mx-auto w-[9rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />}
-                  {sent.mode === "demo" && (
-                    <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: sent.amountCents, concept: sent.concept, counterparty: sent.who, numRef: sent.numRef, source: "demo", qrId: sent.id, vaquitaId: null, direction: "in" }); setSent(null); }}>
-                      Hacer como que ya pagó
-                    </button>
-                  )}
-                </div>
-              )}
             </form>
+            {envios.map((row) => {
+              const paid = movements.some((m) => m.direction === "in" && m.numRef === row.numRef);
+              const shot = envioQr[row.numRef] ?? (sent?.numRef === row.numRef ? { id: sent.id, qrDataUrl: sent.qrDataUrl, mode: sent.mode } : undefined);
+              return (
+                <div key={row.id} className="flex items-start gap-2">
+                  <div className="grid min-w-0 flex-1 gap-2 rounded-2xl border border-line bg-bg p-3 text-left">
+                    <p className="font-semibold">{row.who}</p>
+                    <p className="text-sm">{money(row.amountCents)} · {row.concept}</p>
+                    <p className="text-sm text-muted">{row.phone} · Ref {row.numRef}</p>
+                    <p className="text-sm">{paid ? "Ya pagó" : "Pendiente"}</p>
+                    {!paid && shot && (
+                      <>
+                        <button type="button" className={ghost} onClick={() => setOpenEnvioQr((current) => (current === row.numRef ? null : row.numRef))}>{openEnvioQr === row.numRef ? "Ocultar QR" : "Ver el QR que se envía"}</button>
+                        {openEnvioQr === row.numRef && <img src={shot.qrDataUrl} alt="QR para escanear" className="mx-auto w-[9rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />}
+                        {shot.mode === "demo" && (
+                          <button type="button" className={ghost} onClick={() => {
+                            if (!useKodi.getState().envios.some((item) => item.numRef === row.numRef)) return;
+                            land({ id: crypto.randomUUID(), amountCents: row.amountCents, concept: row.concept, counterparty: row.who, numRef: row.numRef, source: "demo", qrId: shot.id, vaquitaId: null, direction: "in" });
+                          }}>Hacer como que ya pagó</button>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  {!paid && <button type="button" className={ghost} onClick={() => {
+                    if (!useKodi.getState().removeEnvio(row.id)) return;
+                    if (watch?.numRef === row.numRef) {
+                      setWatch(null);
+                      setPayState("wait");
+                      writePendingCharge(null);
+                    }
+                    if (sent?.numRef === row.numRef) setSent(null);
+                    if (openEnvioQr === row.numRef) setOpenEnvioQr(null);
+                  }}>Quitar</button>}
+                </div>
+              );
+            })}
+            </div>
           )}
           {tab === "vaquita" && (
             <div className="grid gap-4">
@@ -580,10 +635,10 @@ export function KodiApp() {
                 const raised = v.contributions.reduce((n, c) => n + c.amountCents, 0);
                 const dup = vaquitas.filter((row) => row.title.trim().toLowerCase() === v.title.trim().toLowerCase()).length > 1;
                 const sent = v.invites.map((invite) => {
-                  const paid = v.contributions.some((c) => c.numRef === invite.numRef || c.name.trim().toLowerCase() === invite.name.trim().toLowerCase());
+                  const paid = inviteSettled(invite, v.contributions);
                   return { id: invite.id, line: `${invite.name} · Enviado · ${paid ? "Ya pagó" : "Pendiente"}` };
                 });
-                const paidOnly = v.contributions.filter((c) => !v.invites.some((invite) => invite.numRef === c.numRef || invite.name.trim().toLowerCase() === c.name.trim().toLowerCase()));
+                const paidOnly = v.contributions.filter((c) => !v.invites.some((invite) => invite.numRef === c.numRef));
                 return (
                   <div key={v.id} className="flex items-center gap-2">
                     <button type="button" className="min-w-0 flex-1 rounded-2xl border border-line bg-bg p-3 text-left" onClick={() => setVaquitaFocus(v.id)}>
@@ -624,11 +679,11 @@ export function KodiApp() {
                       <div className="grid gap-2">
                         <p className="font-semibold">Los demás</p>
                         {v.invites.map((invite) => {
-                          const paid = v.contributions.find((c) => c.numRef === invite.numRef || c.name.trim().toLowerCase() === invite.name.trim().toLowerCase());
+                          const paid = inviteSettled(invite, v.contributions);
                           const dup = v.invites.filter((row) => row.name.trim().toLowerCase() === invite.name.trim().toLowerCase()).length > 1;
                           return (
                             <div key={invite.id} className="flex items-center justify-between gap-2">
-                              <p className="text-sm">{invite.name} · {paid ? "Pagado" : "Pendiente"}</p>
+                              <p className="text-sm">{invite.name} · {paid ? "Ya pagó" : "Pendiente"}</p>
                               {dup && <button type="button" className={ghost} onClick={() => useKodi.getState().removeInvite(v.id, invite.id)}>Quitar</button>}
                             </div>
                           );
@@ -683,6 +738,7 @@ export function KodiApp() {
             </div>
           )}
         </div>
+        {(tab === "cobrar" || tab === "vaquita") && (
         <div className="rounded-3xl border border-line bg-surface p-4">
           <h2 className="font-display text-2xl">Tus pagos</h2>
           <p className="text-sm text-muted">Toca uno. El detalle y el ticket salen ahí mismo.</p>
@@ -712,6 +768,7 @@ export function KodiApp() {
           )}
           {movements.length > 0 && <button type="button" className={ghost + " mt-3"} onClick={() => useKodi.getState().wipePayments()}>Borrar los pagos</button>}
         </div>
+        )}
       </section>
       <div className="flex flex-wrap items-center justify-center gap-2">
       <button type="button" className={ghost} onClick={() => {
@@ -720,7 +777,8 @@ export function KodiApp() {
         setWatch(null);
         setOpenQr(null);
         setSent(null);
-        setShowSentQr(false);
+        setEnvioQr({});
+        setOpenEnvioQr(null);
         setBattle(null);
         heldBattle.current = null;
         setReceipt(null);
@@ -731,8 +789,23 @@ export function KodiApp() {
         setPayTries(0);
         setInviteDraft({});
         setVaquitaFocus(null);
+        setLinkNote(null);
+        setWaPhone("");
+        setApiDraft("");
+        setDraftId("kodi");
+        setAmountIn("85");
+        setConceptIn("Tacos al pastor");
+        setWhoIn("Cliente del puesto");
+        setAmountOut("120");
+        setConceptOut("Renta de la semana");
+        setWhoOut("Diego");
+        setPhoneOut("5512345678");
+        setVaquitaTitle("Pastel de la oficina");
+        setVaquitaGoal("600");
+        setVaquitaShare("200");
         setTab("cobrar");
         setBusy(false);
+        setGrc(false);
         writePendingCharge(null);
         writeSessionDemo(false);
         void clearPeyKey({ data: {} });
