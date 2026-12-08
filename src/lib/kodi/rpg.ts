@@ -7,7 +7,7 @@ export type Skill = { id: SkillId; name: string; minXp: number; blurb: string };
 
 export const SKILLS: Skill[] = [
   { id: "coletazo", name: "Coletazo", minXp: 0, blurb: "Pegas de frente. También te pueden pegar fuerte." },
-  { id: "escama", name: "Escama", minXp: 0, blurb: "Un turno te cubres y al siguiente pegas. Dura más." },
+  { id: "escama", name: "Escama", minXp: 0, blurb: "Te cubres un turno y pegas al siguiente. Dura más." },
   { id: "mensajero", name: "Mensajero", minXp: 120, blurb: "Llega un golpe extra, sin salirte del combate." },
   { id: "aclarar", name: "Aclarar", minXp: 280, blurb: "Explicas el pago. A veces el otro se queda callado." },
 ];
@@ -41,7 +41,7 @@ const TIPS = [
   "Aparta algo antes de gastar, aunque sea poco. Primero tú, luego el antojo.",
   "Si el QR no cuadra con el monto, no lo pagues. Pide que lo armen otra vez.",
   "Una vaquita se cierra cuando el dinero ya cayó, no cuando alguien dijo que sí.",
-  "Anota para qué fue el gasto el mismo día. Mañana ya no te acuerdas.",
+  "Anota para qué fue el gasto el mismo día. Mañana ya no te vas a acordar.",
   "Un pago chico también cuenta. Revísalo igual que uno grande.",
 ];
 

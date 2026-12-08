@@ -158,7 +158,7 @@ export function KodiApp() {
     const caja = params.get("caja") || "";
     void verifyDemoCharge({ data: { amountCents: cents, concept, who, ref, vaquita, exp, sig, caja } }).then((res) => {
       if (res.ok) sessionStorage.setItem(seen, "1");
-      setLinkNote(res.ok ? "Listo. Ya le avisamos a quien armó la vaquita. Este enlace no se puede usar otra vez." : "Ese enlace ya se usó o ya se venció.");
+      setLinkNote(res.ok ? "Listo. Ya le avisamos a quien armó la vaquita. Este enlace no se puede usar otra vez." : "Ese enlace ya se usó o ya venció.");
     });
   }, [booted]);
 
@@ -505,7 +505,7 @@ export function KodiApp() {
                   <div key={v.id} className="rounded-2xl border border-line bg-bg p-3">
                     <p className="font-semibold">{v.title}</p>
                     <p className="text-sm text-muted">{money(raised)} de {money(v.goalCents)}{v.celebrated ? " · Ya se juntó" : ""}</p>
-                    {v.contributions.map((c) => <p key={c.id} className="text-sm">{c.name} puso {money(c.amountCents)} · {c.source === "pey" ? "Confirmado por CoDi" : c.source === "aviso" ? "Avisó que ya pagó" : "Prueba, nadie pagó"}</p>)}
+                    {v.contributions.map((c) => <p key={c.id} className="text-sm">{c.name} puso {money(c.amountCents)} · {c.source === "pey" ? "Confirmado por CoDi" : c.source === "aviso" ? "Avisó que ya pagó" : "Prueba. Nadie pagó"}</p>)}
                     {v.invites.map((invite) => {
                       const paid = v.contributions.find((c) => c.numRef === invite.numRef || c.name.trim().toLowerCase() === invite.name.trim().toLowerCase());
                       return <p key={invite.id} className="text-sm">{invite.name} · {paid ? "Pagado" : "Pendiente"}</p>;
@@ -538,7 +538,7 @@ export function KodiApp() {
               <h2 className="font-display text-2xl">Dudas</h2>
               <p className="text-sm text-muted">Estas son las más comunes. Si te queda otra, escríbele al equipo.</p>
               <div className="flex flex-wrap gap-2">
-                {["¿CoDi cobra comisión?", "¿Cuánto tarda en llegar?", "¿Qué es una CLABE?", "¿Se muere si no pago?", "¿Cómo funciona la vaquita?", "¿Qué hago si el QR no lee?"].map((q) => (
+                {["¿CoDi cobra comisión?", "¿Cuánto tarda en llegar?", "¿Qué es una CLABE?", "¿Se muere si no pago?", "¿Cómo funciona la vaquita?", "¿Qué hago si el QR no se lee?"].map((q) => (
                   <button key={q} type="button" className={ghost} onClick={() => {
                     const local = answerLocal(q);
                     useKodi.getState().pushKodi(local ?? "Escríbenos si te queda otra duda.");

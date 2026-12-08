@@ -21,13 +21,13 @@ export function RpgPanel() {
         <p className="text-sm text-muted">
           {ready
             ? "Tu mascota combate sola cuando cae un pago. Elige solo la estrategia. Si gana, te deja un consejo para cuidar el dinero."
-            : `El combate empieza en Cría. Te faltan ${Math.max(0, BATTLE_MIN_XP - xp)} de experiencia, y eso sube cuando cobras o envías.`}
+            : `El combate empieza en Cría. Te ${Math.max(0, BATTLE_MIN_XP - xp) === 1 ? "falta" : "faltan"} ${Math.max(0, BATTLE_MIN_XP - xp)} de experiencia, y eso sube cuando cobras o envías.`}
         </p>
       </div>
       <p className="text-sm">
         <span className="text-muted">Título · </span>
         {titleFor(wins, pet.id)}
-        <span className="text-muted"> · {wins} victorias, {losses} retiros · nivel {xpLevel(xp)} · {stageFor(xp).name}</span>
+        <span className="text-muted"> · {wins} {wins === 1 ? "victoria" : "victorias"}, {losses} {losses === 1 ? "retiro" : "retiros"} · nivel {xpLevel(xp)} · {stageFor(xp).name}</span>
       </p>
       <div className="flex w-full max-w-[24rem] items-center gap-3 rounded-2xl border border-line bg-bg p-3">
         <img src={foe.photo} alt="" width={56} height={56} decoding="async" className="size-[3.5rem] rounded-xl object-cover" />
