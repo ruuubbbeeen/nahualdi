@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ipAllowed } from "@/lib/kodi/guard";
 import { verifyWebhookHmac } from "@/lib/kodi/hmac";
 import { rememberPayment } from "@/lib/kodi/inbox.server";
+import { audit, findCharge } from "@/lib/kodi/ledger";
 import { allow, clientBucket } from "@/lib/kodi/limit";
 import { claimNonce, releaseNonce } from "@/lib/kodi/replay";
 
@@ -24,7 +26,8 @@ async function handlePost({ request }: { request: Request }): Promise<Response> 
   });
   if (verdict === "missing") return json({ ok: false, error: "falta PEY_WEBHOOK_SECRET" }, 503);
   if (verdict === "bad") return json({ ok: false, error: "firma inválida" }, 401);
-  if (!allow(clientBucket("webhook"), 120, 10 * 60_000)) return json({ ok: false, error: "demasiados avisos" }, 429);
+  if (!ipAllowed(request.headers.get("x-forwarded-for"), process.env.PEY_WEBHOOK_IPS)) return json({ ok: false, error: "origen no permitido" }, 403);
+  if (!(await allow(clientBucket("webhook"), 120, 10 * 60_000))) return json({ ok: false, error: "demasiados avisos" }, 429);
   const hookId = request.headers.get("webhook-id")?.trim() ?? "";
   if ((await claimNonce(hookId)) === "replay") return json({ ok: true, duplicate: true });
   let body: Record<string, unknown>;
@@ -47,7 +50,13 @@ async function handlePost({ request }: { request: Request }): Promise<Response> 
   const qrId = typeof qrRaw === "string" && qrRaw ? qrRaw.slice(0, 80) : transactionId;
   const numRef = String(body.numRef ?? "").replace(/\D/g, "").slice(0, 12);
   try {
-    await rememberPayment({ transactionId, qrId, amountCents, numRef });
+    const charge = await findCharge(qrId, numRef, amountCents);
+    if (!charge) {
+      await audit("webhook", "webhook_ignored", (qrId || numRef).slice(0, 80));
+      return json({ ok: true, ignored: true });
+    }
+    await rememberPayment({ transactionId, qrId: charge.id, amountCents: charge.amount_cents, numRef: charge.num_ref, merchant: charge.merchant });
+    await audit(charge.merchant, "webhook_ok", charge.id);
   } catch {
     await releaseNonce(hookId);
     return json({ ok: false, error: "no se pudo guardar" }, 500);

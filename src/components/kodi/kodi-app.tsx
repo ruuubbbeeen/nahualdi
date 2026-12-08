@@ -1,1 +1,597 @@
-PLACEHOLDER
+import { useEffect, useMemo, useState } from "react";
+import { MessageCircle, QrCode, Send, Swords, Users } from "lucide-react";
+import { BattlePlay, RpgPanel } from "@/components/kodi/rpg-panel";
+import { answerLocal } from "@/lib/kodi/faq";
+import { makeRef, money, pesosToCents, sourceLabel, stageFor, totals, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
+import { PETS, petById, type SpeciesId, type TypeId } from "@/lib/kodi/pets";
+import { clearPeyKey, createCodiQr, peySession, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
+import { type BattleReport } from "@/lib/kodi/rpg";
+import { readPendingCharge, readSessionDemo, useKodi, writePendingCharge, writeSessionDemo, type ReceiveInput } from "@/lib/kodi/store";
+
+type Tab = "cobrar" | "enviar" | "vaquita" | "reto" | "dudas";
+type DataMode = "off" | "slow" | "save" | "full";
+
+const field = "mt-1 w-full rounded-xl border border-line bg-bg px-3 py-3 text-base";
+const primary = "inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-4 font-semibold text-ink disabled:opacity-50";
+const ghost = "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-4 disabled:opacity-50";
+
+function readDataMode(): DataMode {
+  if (typeof navigator === "undefined" || navigator.onLine === false) return "off";
+  const info = (navigator as Navigator & { connection?: { effectiveType?: string; type?: string; saveData?: boolean; rtt?: number } }).connection;
+  if (!info) return "full";
+  if (info.effectiveType === "slow-2g" || info.effectiveType === "2g" || info.effectiveType === "3g" || (info.rtt ?? 0) >= 800) return "slow";
+  if (info.type === "cellular" || info.saveData) return "save";
+  return "full";
+}
+
+function pollWait(mode: DataMode, attempt: number): number {
+  if (attempt < 1) return mode === "slow" ? 16_000 : mode === "save" ? 10_000 : 4_000;
+  return Math.min(mode === "full" ? 12_000 : 24_000, (mode === "full" ? 4_000 : 8_000) * attempt);
+}
+
+function motionClass(type: TypeId): string {
+  return type === "fire" ? " is-fire" : type === "plant" ? " is-plant" : " is-water";
+}
+
+export function KodiApp() {
+  const petName = useKodi((s) => s.petName);
+  const species = useKodi((s) => s.species);
+  const created = useKodi((s) => s.created);
+  const xp = useKodi((s) => s.xp);
+  const movements = useKodi((s) => s.movements);
+  const vaquitas = useKodi((s) => s.vaquitas);
+  const chat = useKodi((s) => s.chat);
+  const lastLine = useKodi((s) => s.lastLine);
+  const lastBattle = useKodi((s) => s.lastBattle);
+  const [tab, setTab] = useState<Tab>("cobrar");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [dataMode, setDataMode] = useState<DataMode>("full");
+  const [onlinePulse, setOnlinePulse] = useState(0);
+  const [booted, setBooted] = useState(false);
+  const [draftId, setDraftId] = useState<SpeciesId>("kodi");
+  const [apiDraft, setApiDraft] = useState("");
+  const [asDemo, setAsDemo] = useState(false);
+  const [sessionLive, setSessionLive] = useState(false);
+  const [amountIn, setAmountIn] = useState("85");
+  const [conceptIn, setConceptIn] = useState("Tacos al pastor");
+  const [whoIn, setWhoIn] = useState("Cliente del puesto");
+  const [amountOut, setAmountOut] = useState("120");
+  const [conceptOut, setConceptOut] = useState("Renta de la semana");
+  const [whoOut, setWhoOut] = useState("Diego");
+  const [phoneOut, setPhoneOut] = useState("5512345678");
+  const [openQr, setOpenQr] = useState<{ id: string; qrDataUrl: string; amountCents: number; concept: string; counterparty: string; numRef: string; vaquitaId: string | null; mode: "demo" | "live" } | null>(null);
+  const [sent, setSent] = useState<{ id: string; qrDataUrl: string; amountCents: number; concept: string; who: string; numRef: string; phone: string; mode: "demo" | "live" } | null>(null);
+  const [showSentQr, setShowSentQr] = useState(false);
+  const [watch, setWatch] = useState<{ qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null } | null>(null);
+  const [payState, setPayState] = useState<"wait" | "pending" | "paid">("wait");
+  const [payTries, setPayTries] = useState(0);
+  const [battle, setBattle] = useState<BattleReport | null>(null);
+  const [receipt, setReceipt] = useState<{ direction: Direction; amountCents: number; concept: string; counterparty: string; source: Source; numRef: string } | null>(null);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [printerHelp, setPrinterHelp] = useState(false);
+  const [waPhone, setWaPhone] = useState("");
+  const [vaquitaTitle, setVaquitaTitle] = useState("Pastel de la oficina");
+  const [vaquitaGoal, setVaquitaGoal] = useState("600");
+  const [vaquitaShare, setVaquitaShare] = useState("200");
+  const [inviteDraft, setInviteDraft] = useState<Record<string, { name: string; phone: string }>>({});
+  const [linkNote, setLinkNote] = useState<string | null>(null);
+  const [calm, setCalm] = useState(false);
+  const pet = petById(species);
+  const preview = created && (sessionLive || asDemo) ? pet : petById(draftId);
+  const stage = useMemo(() => stageFor(xp), [xp]);
+  const sum = useMemo(() => totals(movements), [movements]);
+
+  useEffect(() => {
+    let cancel = false;
+    const giveUp = window.setTimeout(() => {
+      if (!cancel) setBooted(true);
+    }, 1500);
+    void Promise.resolve(useKodi.persist.rehydrate()).finally(() => {
+      if (cancel) return;
+      if (readSessionDemo()) setAsDemo(true);
+      setBooted(true);
+      window.clearTimeout(giveUp);
+      void peySession({ data: {} })
+        .then((session) => {
+          if (cancel || !session.live) return;
+          setSessionLive(true);
+          const pending = readPendingCharge();
+          if (pending) setWatch(pending);
+        })
+        .catch(() => {});
+    });
+    return () => {
+      cancel = true;
+      window.clearTimeout(giveUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      const next = readDataMode();
+      setDataMode((prev) => {
+        if (prev === "off" && next !== "off") setOnlinePulse((n) => n + 1);
+        return next;
+      });
+    };
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    const conn = (navigator as Navigator & { connection?: { addEventListener?: (t: string, fn: () => void) => void; removeEventListener?: (t: string, fn: () => void) => void } }).connection;
+    conn?.addEventListener?.("change", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+      conn?.removeEventListener?.("change", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setCalm(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    for (const [key, value] of Object.entries(preview.palette)) document.documentElement.style.setProperty(key, value);
+  }, [preview]);
+
+  useEffect(() => {
+    if (!booted) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("cobro") !== "1") return;
+    const cents = pesosToCents(params.get("monto") || "");
+    const exp = Number(params.get("exp"));
+    const sig = params.get("sig") || "";
+    if (cents == null || !sig) return;
+    const seen = `nahualdi-link-${sig}`;
+    if (sessionStorage.getItem(seen)) return;
+    const caja = params.get("caja") || "";
+    const concept = params.get("concepto") || "Cobro";
+    const who = params.get("quien") || "Alguien";
+    const ref = params.get("ref") || "";
+    const vaquita = params.get("vaquita") || "";
+    void verifyDemoCharge({ data: { amountCents: cents, concept, who, ref, vaquita, exp, sig, caja } }).then((res) => {
+      if (res.ok) sessionStorage.setItem(seen, "1");
+      setLinkNote(res.ok ? "Listo. Ya le avisamos a quien armó la vaquita. Este enlace no se puede usar otra vez." : "Ese enlace ya se usó o ya se venció.");
+    });
+  }, [booted]);
+
+  useEffect(() => {
+    if (!booted || !created) return;
+    let stop = false;
+    const pull = () => {
+      const ids = useKodi.getState().vaquitas.map((v) => v.id);
+      if (ids.length === 0 || document.hidden) return;
+      void vaquitaPaid({ data: { ids } }).then((res) => {
+        if (stop) return;
+        for (const row of res.rows) {
+          const id = `caja-${row.vaquitaId}-${row.numRef}`;
+          const result = useKodi.getState().receive({
+            id,
+            amountCents: row.amountCents,
+            concept: row.concept,
+            counterparty: row.name,
+            numRef: row.numRef,
+            source: "aviso",
+            qrId: null,
+            vaquitaId: row.vaquitaId,
+            direction: "in",
+          });
+          if (!result.added) continue;
+          setPickedId(id);
+          setReceipt({ direction: "in", amountCents: row.amountCents, concept: row.concept, counterparty: row.name, source: "aviso", numRef: row.numRef });
+          if (result.battle) setBattle(result.battle);
+        }
+      }).catch(() => {});
+    };
+    pull();
+    const timer = window.setInterval(pull, 8000);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+  }, [booted, created, vaquitas.length]);
+
+  useEffect(() => {
+    if (!watch || !sessionLive) return;
+    let stop = false;
+    let attempt = 0;
+    let timer = 0;
+    const tick = () => {
+      if (document.hidden) {
+        timer = window.setTimeout(tick, 2000);
+        return;
+      }
+      void syncCodiCharge({ data: { qrId: watch.qrId, numRef: watch.numRef } })
+        .then((res) => {
+          if (stop) return;
+          if (res.events.length > 0) {
+            setPayState("paid");
+            for (const event of res.events) {
+              land({
+                id: event.transactionId,
+                amountCents: event.amountCents || watch.amountCents,
+                concept: watch.concept,
+                counterparty: watch.counterparty,
+                numRef: event.numRef || watch.numRef,
+                source: "pey",
+                qrId: watch.qrId,
+                vaquitaId: watch.vaquitaId,
+                direction: "in",
+              });
+            }
+            setWatch(null);
+            setOpenQr(null);
+            return;
+          }
+          setPayState(res.status === "pending" ? "pending" : "wait");
+          if (res.status !== "pending") attempt += 1;
+          else attempt = 0;
+          setPayTries(attempt);
+          timer = window.setTimeout(tick, pollWait(readDataMode(), res.status === "pending" ? 0 : attempt));
+        })
+        .catch(() => {
+          if (stop) return;
+          attempt += 1;
+          setPayTries(attempt);
+          setError(navigator.onLine === false ? "No hay internet. El cobro sigue esperando." : "Se cortó la red. Lo seguimos revisando.");
+          timer = window.setTimeout(tick, pollWait(readDataMode(), attempt));
+        });
+    };
+    const wake = () => {
+      if (!document.hidden && !stop) {
+        window.clearTimeout(timer);
+        tick();
+      }
+    };
+    document.addEventListener("visibilitychange", wake);
+    tick();
+    return () => {
+      stop = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [watch, sessionLive, onlinePulse]);
+
+  useEffect(() => {
+    if (booted) writePendingCharge(watch);
+  }, [watch, booted]);
+
+  function land(input: ReceiveInput) {
+    const result = useKodi.getState().receive(input);
+    if (!result.added) return;
+    setReceipt({ direction: input.direction, amountCents: input.amountCents, concept: input.concept, counterparty: input.counterparty, source: input.source, numRef: input.numRef });
+    setPickedId(input.id);
+    if (result.battle) setBattle(result.battle);
+  }
+
+  async function openCharge(input: { amountCents: number; concept: string; counterparty: string; vaquitaId: string | null; forceDemo: boolean }) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await createCodiQr({
+        data: { amountCents: input.amountCents, concept: input.concept, numRef: makeRef(), expiration: 900, forceDemo: input.forceDemo, nonce: crypto.randomUUID() },
+      });
+      if (!res.ok) {
+        setError(res.error);
+        return null;
+      }
+      const next = { ...res, counterparty: input.counterparty, vaquitaId: input.vaquitaId };
+      setOpenQr(next);
+      if (res.mode === "live") setWatch({ qrId: res.id, numRef: res.numRef, amountCents: res.amountCents, concept: res.concept, counterparty: input.counterparty, vaquitaId: input.vaquitaId });
+      useKodi.getState().say(res.mode === "live" ? "Este sí es un QR de CoDi. Cuando te paguen, te aviso." : "Este QR es de prueba. Si lo escanean, nadie está pagando.");
+      return next;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const home = (!created || (!sessionLive && !asDemo));
+  if (home) {
+    return (
+      <main className="mx-auto grid max-w-lg gap-4 px-4 py-6">
+        <p className="text-xs font-semibold tracking-widest text-gold">DUNFUNK</p>
+        <h1 className="font-display text-4xl">Bienvenido a Nahualdi</h1>
+        {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
+        <p className="text-sm text-muted">Elige un ajolote. Se queda contigo y recibe cada cobro.</p>
+        <ul className="grid gap-2">
+          {PETS.map((option) => (
+            <li key={option.id}>
+              <button type="button" className={"flex w-full items-center gap-3 rounded-2xl border p-2 text-left " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
+                <span className="pet-thumb">
+                  <img src={option.photo} alt="" width={72} height={72} className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
+                </span>
+                <span>
+                  <span className="block font-semibold">{option.name}</span>
+                  <span className="text-sm text-muted">{option.blurb}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <label className="text-sm">
+          Llave de Pey
+          <input className={field} type="password" autoComplete="off" value={apiDraft} placeholder="Pégala aquí para poder cobrar" onChange={(e) => setApiDraft(e.target.value)} />
+        </label>
+        <div className="grid gap-1 text-sm text-muted">
+          <p className="font-semibold text-fg">Cómo entrar</p>
+          <p>1. Elige a tu ajolote. Ese se queda contigo.</p>
+          <p>2. Pega tu llave de Pey y toca Entrar. El QR sí es CoDi. La llave no se queda en la página.</p>
+          <p>3. Si todavía no tienes llave, toca Demo. Nadie paga.</p>
+          <p>4. Si regresas al inicio, hay que elegir otra vez: llave o demo.</p>
+        </div>
+        {error && <p className="text-sm text-gold">{error}</p>}
+        <button
+          type="button"
+          className={primary}
+          disabled={!booted || apiDraft.trim().length < 12}
+          onClick={() => {
+            setError(null);
+            void savePeyKey({ data: { key: apiDraft.trim() } }).then((res) => {
+              if (!res.ok) {
+                setError(res.error);
+                return;
+              }
+              writeSessionDemo(false);
+              setAsDemo(false);
+              setSessionLive(true);
+              setApiDraft("");
+              useKodi.getState().createAccount(draftId);
+            });
+          }}
+        >
+          {booted ? "Entrar" : "Un segundo…"}
+        </button>
+        <button
+          type="button"
+          className={ghost}
+          disabled={!booted}
+          onClick={() => {
+            writeSessionDemo(true);
+            setAsDemo(true);
+            setSessionLive(false);
+            void clearPeyKey({ data: {} });
+            useKodi.getState().createAccount(draftId);
+          }}
+        >
+          Demo
+        </button>
+        <p className="text-xs text-muted">Equipo dunfunk.</p>
+      </main>
+    );
+  }
+
+  const picked = movements.find((m) => m.id === (pickedId ?? movements[0]?.id)) ?? null;
+
+  return (
+    <main className="mx-auto grid max-w-6xl gap-4 px-4 py-4">
+      {dataMode === "off" && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">No hay internet. El cobro no se da por hecho hasta que vuelva la red.</p>}
+      {dataMode === "slow" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles lentos. Revisamos el pago cada 16 segundos.</p>}
+      {dataMode === "save" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles. Revisamos el pago cada 10 segundos para gastar menos.</p>}
+      {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
+      <header className="grid grid-cols-2 items-center gap-3">
+        <div>
+          <p className="text-xs font-semibold tracking-widest text-gold">DUNFUNK · NAHUALDI</p>
+          <h1 className="font-display text-3xl">{petName}</h1>
+          <p className="text-sm text-muted">{pet.species} · {stage.name}</p>
+          <p className="mt-2 rounded-2xl bg-surface px-3 py-2 text-sm">{lastLine}</p>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface">
+            <div className="h-full bg-gold" style={{ width: `${Math.round(stage.progress * 100)}%` }} />
+          </div>
+          <p className="mt-2 text-xs text-muted">Entró {money(sum.inn)} · Salió {money(sum.out)} · {xp} XP</p>
+        </div>
+        <div className="pet-blend pet-portrait">
+          <div className="pet-stage">
+            <img src={pet.photo} alt="" width={256} height={256} className={"pet-portrait-img" + (calm ? "" : motionClass(pet.type))} />
+          </div>
+        </div>
+      </header>
+      {watch && <p className="text-sm text-gold">{payState === "paid" ? "Ya cayó el pago." : payState === "pending" ? "Todavía no pagan. Seguimos revisando." : payTries > 0 ? `Sin respuesta. Reintento ${payTries}.` : "Revisando con CoDi…"}</p>}
+      <div className="grid grid-cols-5 gap-1.5" role="tablist">
+        {([
+          ["cobrar", "Cobrar", QrCode],
+          ["enviar", "Enviar", Send],
+          ["vaquita", "Vaquita", Users],
+          ["reto", "Batalla", Swords],
+          ["dudas", "Dudas", MessageCircle],
+        ] as const).map(([id, label, Icon]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={"min-h-11 rounded-full text-sm " + (tab === id ? "bg-gold text-ink" : "bg-surface")} onClick={() => setTab(id)}>
+            <Icon size={16} className="mx-auto" />
+            {label}
+          </button>
+        ))}
+      </div>
+      <section className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-3xl border border-line bg-surface p-4">
+          {tab === "cobrar" && (
+            <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const cents = pesosToCents(amountIn); if (cents == null) return setError("Escribe un monto, como 85."); void openCharge({ amountCents: cents, concept: conceptIn, counterparty: whoIn, vaquitaId: null, forceDemo: !sessionLive }); }}>
+              <h2 className="font-display text-2xl">Cobrar</h2>
+              <p className="text-sm text-muted">Sale un QR de CoDi. Cuando paguen, tu mascota lo recibe y te enseña el ticket.</p>
+              <label className="text-sm">Monto<input className={field} inputMode="decimal" value={amountIn} onChange={(e) => setAmountIn(e.target.value)} /></label>
+              <label className="text-sm">Por qué<input className={field} value={conceptIn} onChange={(e) => setConceptIn(e.target.value)} /></label>
+              <label className="text-sm">Quién paga<input className={field} value={whoIn} onChange={(e) => setWhoIn(e.target.value)} /></label>
+              {error && <p className="text-sm text-gold">{error}</p>}
+              <button className={primary} disabled={busy}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Sacar QR de prueba"}</button>
+              {openQr && (
+                <div className="grid gap-2">
+                  <img src={openQr.qrDataUrl} alt="QR de cobro" className="mx-auto w-40 rounded-xl bg-fg p-2" />
+                  <p className="text-sm">Ref {openQr.numRef} · {money(openQr.amountCents)}</p>
+                  {openQr.mode === "demo" && (
+                    <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: openQr.counterparty, numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: openQr.vaquitaId, direction: "in" }); setOpenQr(null); }}>
+                      Probar sin banco
+                    </button>
+                  )}
+                </div>
+              )}
+            </form>
+          )}
+          {tab === "enviar" && (
+            <form className="grid gap-3" onSubmit={(e) => {
+              e.preventDefault();
+              const cents = pesosToCents(amountOut);
+              const phone = phoneOut.replace(/\D/g, "").slice(-10);
+              if (cents == null || phone.length !== 10) return setError("Revisa el monto y pon un celular de 10 dígitos.");
+              setBusy(true);
+              setError(null);
+              void (async () => {
+                const numRef = makeRef();
+                const qr = await createCodiQr({ data: { amountCents: cents, concept: conceptOut, numRef, expiration: 900, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
+                const push = await sendCodiPush({ data: { amountCents: cents, concept: conceptOut, numRef, phone, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
+                setBusy(false);
+                if (!qr.ok) return setError(qr.error);
+                if (!push.ok) return setError(push.error);
+                setSent({ id: qr.id, qrDataUrl: qr.qrDataUrl, amountCents: cents, concept: conceptOut, who: whoOut, numRef, phone, mode: push.mode });
+                if (push.mode === "live") setWatch({ qrId: qr.id, numRef, amountCents: cents, concept: conceptOut, counterparty: whoOut, vaquitaId: null });
+              })();
+            }}>
+              <h2 className="font-display text-2xl">Enviar</h2>
+              <p className="text-sm text-muted">No sacamos dinero de tu cuenta. Le llega un aviso CoDi para que pague desde su banco, y un QR por si prefiere escanear.</p>
+              <label className="text-sm">Monto<input className={field} inputMode="decimal" value={amountOut} onChange={(e) => setAmountOut(e.target.value)} /></label>
+              <label className="text-sm">Por qué<input className={field} value={conceptOut} onChange={(e) => setConceptOut(e.target.value)} /></label>
+              <label className="text-sm">A quién<input className={field} value={whoOut} onChange={(e) => setWhoOut(e.target.value)} /></label>
+              <label className="text-sm">Su celular<input className={field} inputMode="tel" value={phoneOut} onChange={(e) => setPhoneOut(e.target.value)} /></label>
+              {error && <p className="text-sm text-gold">{error}</p>}
+              <button className={primary} disabled={busy}>{busy ? "Enviando…" : "Enviar aviso y QR"}</button>
+              {sent && (
+                <div className="grid gap-2">
+                  <p className="text-sm">Aviso para {sent.phone}. Ref {sent.numRef}.</p>
+                  <button type="button" className={ghost} onClick={() => setShowSentQr((v) => !v)}>{showSentQr ? "Ocultar QR" : "Ver el QR que se envía"}</button>
+                  {showSentQr && <img src={sent.qrDataUrl} alt="QR para escanear" className="mx-auto w-36 rounded-xl bg-fg p-2" />}
+                  {sent.mode === "demo" && (
+                    <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: sent.amountCents, concept: sent.concept, counterparty: sent.who, numRef: sent.numRef, source: "demo", qrId: sent.id, vaquitaId: null, direction: "in" }); setSent(null); }}>
+                      Hacer como que ya pagó
+                    </button>
+                  )}
+                </div>
+              )}
+            </form>
+          )}
+          {tab === "vaquita" && (
+            <div className="grid gap-4">
+              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const goal = pesosToCents(vaquitaGoal); const share = pesosToCents(vaquitaShare); if (goal == null || share == null || share > goal) return setError("La parte de cada quien no puede ser mayor que la meta."); setError(null); useKodi.getState().createVaquita({ title: vaquitaTitle, goalCents: goal, shareCents: share }); }}>
+                <h2 className="font-display text-2xl">Vaquita</h2>
+                <p className="text-sm text-muted">Manda el cobro por WhatsApp. Aquí ves si esa parte ya cayó.</p>
+                <label className="text-sm">Para qué<input className={field} value={vaquitaTitle} onChange={(e) => setVaquitaTitle(e.target.value)} /></label>
+                <label className="text-sm">Meta<input className={field} inputMode="decimal" value={vaquitaGoal} onChange={(e) => setVaquitaGoal(e.target.value)} /></label>
+                <label className="text-sm">Parte de cada quien<input className={field} inputMode="decimal" value={vaquitaShare} onChange={(e) => setVaquitaShare(e.target.value)} /></label>
+                {error && <p className="text-sm text-gold">{error}</p>}
+                <button className={primary}>Armar la vaquita</button>
+              </form>
+              {vaquitas.map((v) => {
+                const raised = v.contributions.reduce((n, c) => n + c.amountCents, 0);
+                const draft = inviteDraft[v.id] ?? { name: "", phone: "" };
+                return (
+                  <div key={v.id} className="rounded-2xl border border-line bg-bg p-3">
+                    <p className="font-semibold">{v.title}</p>
+                    <p className="text-sm text-muted">{money(raised)} de {money(v.goalCents)}{v.celebrated ? " · Ya se juntó" : ""}</p>
+                    {v.contributions.map((c) => <p key={c.id} className="text-sm">{c.name} puso {money(c.amountCents)} · {c.source === "pey" ? "Confirmado por CoDi" : c.source === "aviso" ? "Avisó que ya pagó" : "Prueba, nadie pagó"}</p>)}
+                    {v.invites.map((invite) => {
+                      const paid = v.contributions.find((c) => c.numRef === invite.numRef || c.name.trim().toLowerCase() === invite.name.trim().toLowerCase());
+                      return <p key={invite.id} className="text-sm">{invite.name} · {paid ? "Pagado" : "Pendiente"}</p>;
+                    })}
+                    <input className={field} placeholder="Nombre" value={draft.name} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, name: e.target.value } })} />
+                    <input className={field} placeholder="Celular" value={draft.phone} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, phone: e.target.value } })} />
+                    <div className="mt-2 grid gap-2">
+                      <button type="button" className={ghost} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: draft.name || "Alguien", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el QR</button>
+                      <button type="button" className={ghost} onClick={() => {
+                        const phone = draft.phone.replace(/\D/g, "").slice(-10);
+                        const ref = makeRef();
+                        const who = draft.name || "Alguien";
+                        void signDemoCharge({ data: { amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, who, ref, vaquita: v.id, exp: 0 } }).then((signed) => {
+                          if (!signed.ok) return setError(signed.error);
+                          useKodi.getState().addInvite(v.id, { name: who, phone, numRef: ref, amountCents: v.shareCents });
+                          const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&caja=${encodeURIComponent(signed.caja)}&sig=${encodeURIComponent(signed.sig)}`;
+                          window.open(waLink(phone, `Te toca ${money(v.shareCents)} de ${v.title}. Abre el cobro: ${link}`), "_blank", "noopener,noreferrer");
+                        });
+                      }}>Mandar el cobro por WhatsApp</button>
+                      {!sessionLive && <button type="button" className={ghost} onClick={() => land({ id: crypto.randomUUID(), amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: draft.name || "Yo", numRef: makeRef(), source: "demo", qrId: null, vaquitaId: v.id, direction: "in" })}>Anotar mi parte de prueba</button>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {tab === "reto" && <RpgPanel />}
+          {tab === "dudas" && (
+            <div className="grid gap-3">
+              <h2 className="font-display text-2xl">Dudas</h2>
+              <p className="text-sm text-muted">Estas son las más comunes. Si te queda otra, escríbele al equipo.</p>
+              <div className="flex flex-wrap gap-2">
+                {["¿CoDi cobra comisión?", "¿Cuánto tarda en llegar?", "¿Qué es una CLABE?", "¿Se muere si no pago?", "¿Cómo funciona la vaquita?", "¿Qué hago si el QR no lee?"].map((q) => (
+                  <button key={q} type="button" className={ghost} onClick={() => {
+                    const local = answerLocal(q);
+                    useKodi.getState().pushKodi(local ?? "Escríbenos si te queda otra duda.");
+                  }}>{q}</button>
+                ))}
+              </div>
+              <div className="rounded-2xl border border-line bg-bg p-3 text-sm">
+                <p className="font-semibold">Equipo dunfunk</p>
+                <p className="mt-1 text-muted">Si tienes más dudas, contáctanos.</p>
+                <a className="mt-2 inline-flex min-h-11 items-center font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>
+              </div>
+              <div className="grid max-h-64 gap-2 overflow-auto">
+                {chat.filter((m) => m.text).map((m) => <p key={m.id} className="rounded-2xl bg-bg px-3 py-2 text-sm">{m.text}</p>)}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="rounded-3xl border border-line bg-surface p-4">
+          <h2 className="font-display text-2xl">Tus pagos</h2>
+          <p className="text-sm text-muted">Toca uno. El detalle y el ticket salen ahí mismo.</p>
+          {movements.length === 0 && <p className="mt-3 text-sm text-muted">Cuando entre o salga dinero, va a aparecer aquí.</p>}
+          <ul className="mt-3 grid gap-2">
+            {movements.map((m) => (
+              <li key={m.id}>
+                <button type="button" className={"w-full rounded-2xl bg-bg px-3 py-2 text-left text-sm " + (picked?.id === m.id ? "ring-1 ring-gold" : "")} onClick={() => setPickedId(m.id)}>
+                  {m.direction === "in" ? "+" : "−"}{money(m.amountCents)} · {m.concept} · {m.counterparty}
+                  <span className="mt-1 block text-muted">{sourceLabel(m.source)} · {whenLabel(m.at)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {picked && (
+            <div className="mt-3 grid gap-2 rounded-2xl bg-bg p-3 text-sm">
+              <p className="font-semibold">{picked.direction === "in" ? "Entró" : "Salió"} {money(picked.amountCents)}</p>
+              <p>{picked.concept} · {picked.counterparty}</p>
+              <p>Ref {picked.numRef}</p>
+              {picked.id === movements[0]?.id && lastBattle && <p>{lastBattle.result}</p>}
+              <label className="text-sm">WhatsApp para el ticket<input className={field} inputMode="tel" value={waPhone} onChange={(e) => setWaPhone(e.target.value)} /></label>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" className={ghost} onClick={() => setPrinterHelp(true)}>Imprimir ticket</button>
+                <button type="button" className={ghost} onClick={() => window.open(waLink(waPhone, `Nahualdi · ${picked.concept} · ${money(picked.amountCents)} · ref ${picked.numRef} · ${sourceLabel(picked.source)}`), "_blank", "noopener,noreferrer")}>Enviar ticket por WhatsApp</button>
+              </div>
+            </div>
+          )}
+          {movements.length > 0 && <button type="button" className={ghost + " mt-3"} onClick={() => useKodi.getState().wipePayments()}>Borrar los pagos</button>}
+        </div>
+      </section>
+      <button type="button" className={ghost + " justify-self-center"} onClick={() => { setAsDemo(false); setSessionLive(false); setWatch(null); writePendingCharge(null); writeSessionDemo(false); void clearPeyKey({ data: {} }); useKodi.getState().reopenPick(); }}>
+        Volver al inicio
+      </button>
+      {battle && receipt && (
+        <div className="fixed inset-0 z-40 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Resultado del combate">
+          <div className="w-full max-w-md rounded-3xl border border-line bg-surface p-4">
+            <BattlePlay battle={battle} paid={{ title: receipt.source === "pey" ? "Ya cayó el pago" : receipt.source === "aviso" ? "Avisó que ya pagó" : "De prueba. Nadie pagó", amount: money(receipt.amountCents), detail: `${receipt.concept} · ref ${receipt.numRef}` }} onClose={() => setBattle(null)} />
+          </div>
+        </div>
+      )}
+      {printerHelp && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true">
+          <div className="grid w-full max-w-sm gap-3 rounded-3xl border border-line bg-surface p-4">
+            <h2 className="font-display text-2xl">No se pudo conectar la impresora</h2>
+            <ol className="grid gap-1 text-sm text-muted">
+              <li>1. Prende la impresora y conéctala al mismo Wi-Fi.</li>
+              <li>2. En el navegador, permite la impresión.</li>
+              <li>3. Si no sale, manda el ticket por WhatsApp.</li>
+            </ol>
+            <button type="button" className={primary} onClick={() => setPrinterHelp(false)}>Cerrar</button>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

@@ -1,5 +1,5 @@
 export type Direction = "in" | "out";
-export type Source = "pey" | "demo" | "banco";
+export type Source = "pey" | "demo" | "banco" | "aviso";
 
 export type Movement = {
   id: string;
@@ -62,6 +62,7 @@ export function whenLabel(at: number): string {
 
 export function sourceLabel(source: Source): string {
   if (source === "pey") return "CoDi";
+  if (source === "aviso") return "Avisó que ya pagó";
   if (source === "banco") return "Lo anotaste";
   return "Prueba";
 }
