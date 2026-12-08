@@ -10,8 +10,16 @@ const COOKIE = "nahualdi_pey";
 const SID = "nahualdi_sid";
 const g = globalThis as typeof globalThis & { __kodiLinkSecret?: string };
 
+function cookieSecure(): boolean {
+  return !isWorkspacePreview();
+}
+
+function hostName(base: string): string {
+  return cookieSecure() ? `__Host-${base}` : base;
+}
+
 function cookieOptions(maxAge: number) {
-  return { httpOnly: true, secure: !isWorkspacePreview(), sameSite: "lax" as const, path: "/", maxAge };
+  return { httpOnly: true, secure: cookieSecure(), sameSite: "lax" as const, path: "/", maxAge };
 }
 
 function readNamed(name: string, max: number): string {
@@ -26,11 +34,11 @@ function readNamed(name: string, max: number): string {
 }
 
 function rawCookie(): string {
-  return readNamed(COOKIE, 600);
+  return readNamed(hostName(COOKIE), 600);
 }
 
 function readSid(): string {
-  const sid = readNamed(SID, 80);
+  const sid = readNamed(hostName(SID), 80);
   return /^[\w-]{20,80}$/.test(sid) ? sid : "";
 }
 
@@ -87,12 +95,14 @@ async function ensureSid(): Promise<string> {
   const existing = readSid();
   if (existing) return existing;
   const sid = randomBytes(24).toString("base64url");
-  setCookie(SID, sid, cookieOptions(60 * 60 * 12));
+  setCookie(hostName(SID), sid, cookieOptions(60 * 60 * 12));
+  if (cookieSecure()) setCookie(SID, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 });
   return sid;
 }
 
 export function writePeyCookie(key: string, maxAge: number) {
-  setCookie(COOKIE, key, cookieOptions(maxAge));
+  setCookie(hostName(COOKIE), key, cookieOptions(maxAge));
+  if (cookieSecure()) setCookie(COOKIE, "", { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 });
 }
 
 async function rememberSession(token: string, maxAge: number) {
@@ -162,8 +172,10 @@ export async function readPeyKey(): Promise<string> {
 }
 
 export async function clearPeySession() {
-  writePeyCookie("", 0);
   const sid = readSid();
+  writePeyCookie("", 0);
+  if (cookieSecure()) setCookie(hostName(SID), "", cookieOptions(0));
+  if (!sid) return;
   if (!sid) return;
   try {
     const sql = await getSql();
