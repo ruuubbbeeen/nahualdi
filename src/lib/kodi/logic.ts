@@ -31,8 +31,19 @@ export type ChatMsg = { id: string; role: "kodi" | "user"; text: string };
 
 export const INTRO_LINE = "Elige a tu compañero. Cada cobro lo recibe él, y te dice qué pasó.";
 
+const moneyFmt = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+const whenFmt = new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+const STAGES = [
+  { name: "Huevo", min: 0 },
+  { name: "Cría", min: 40 },
+  { name: "Oficio", min: 120 },
+  { name: "Guardián", min: 280 },
+  { name: "Nahual", min: 520 },
+];
+
 export function money(cents: number): string {
-  return new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(cents / 100);
+  return moneyFmt.format(cents / 100);
 }
 
 export function pesosToCents(raw: string): number | null {
@@ -46,7 +57,7 @@ export function makeRef(): string {
 }
 
 export function whenLabel(at: number): string {
-  return new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(at);
+  return whenFmt.format(at);
 }
 
 export function sourceLabel(source: Source): string {
@@ -63,19 +74,12 @@ export function courierName(direction: Direction, seed: string): string {
 }
 
 export function stageFor(xp: number): { name: string; progress: number } {
-  const steps = [
-    { name: "Huevo", min: 0 },
-    { name: "Cría", min: 40 },
-    { name: "Oficio", min: 120 },
-    { name: "Guardián", min: 280 },
-    { name: "Nahual", min: 520 },
-  ];
-  let current = steps[0];
-  let next = steps[1];
-  for (let i = 0; i < steps.length; i++) {
-    if (xp >= steps[i].min) {
-      current = steps[i];
-      next = steps[i + 1];
+  let current = STAGES[0];
+  let next = STAGES[1];
+  for (let i = 0; i < STAGES.length; i++) {
+    if (xp >= STAGES[i].min) {
+      current = STAGES[i];
+      next = STAGES[i + 1];
     }
   }
   if (!next) return { name: current.name, progress: 1 };
