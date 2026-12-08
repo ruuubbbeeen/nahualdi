@@ -1,9 +1,9 @@
 import { stageFor } from "@/lib/kodi/logic";
 import { petById, typeLabel } from "@/lib/kodi/pets";
-import { BATTLE_MIN_XP, SKILLS, nextEncounter, xpLevel, titleFor, type BattleReport, type SkillId } from "@/lib/kodi/rpg";
+import { SKILLS, nextEncounter, xpLevel, titleFor, type BattleReport, type SkillId } from "@/lib/kodi/rpg";
 import { useKodi } from "@/lib/kodi/store";
 
-const skillBtn = "flex w-full max-w-[24rem] flex-col items-start rounded-2xl border border-line px-4 py-3 text-left";
+const skillBtn = "flex h-full w-full flex-col items-start rounded-2xl border border-line px-4 py-3 text-left";
 
 export function RpgPanel() {
   const xp = useKodi((s) => s.xp);
@@ -13,31 +13,29 @@ export function RpgPanel() {
   const species = useKodi((s) => s.species);
   const pet = petById(species);
   const foe = nextEncounter(xp, wins + losses);
-  const ready = xp >= BATTLE_MIN_XP;
   return (
     <div className="grid gap-4">
-      <div>
-        <h2 className="font-display text-2xl">Batalla</h2>
-        <p className="text-sm text-muted">
-          {ready
-            ? "Tu mascota combate sola cuando cae un pago. Elige solo la estrategia. Si gana, te deja un consejo para cuidar el dinero."
-            : `El combate empieza en Cría. Te ${Math.max(0, BATTLE_MIN_XP - xp) === 1 ? "falta" : "faltan"} ${Math.max(0, BATTLE_MIN_XP - xp)} de experiencia, y eso sube cuando cobras o envías.`}
-        </p>
-      </div>
-      <p className="text-sm">
-        <span className="text-muted">Título · </span>
-        {titleFor(wins, pet.id)}
-        <span className="text-muted"> · {wins} {wins === 1 ? "victoria" : "victorias"}, {losses} {losses === 1 ? "retiro" : "retiros"} · nivel {xpLevel(xp)} · {stageFor(xp).name}</span>
-      </p>
-      <div className="flex w-full max-w-[24rem] items-center gap-3 rounded-2xl border border-line bg-bg p-3">
-        <img src={foe.photo} alt="" width={56} height={56} decoding="async" className="size-[3.5rem] rounded-xl object-cover" />
+      <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_16rem]">
         <div>
-          <p className="font-semibold">{foe.name} · {typeLabel(foe.type)}</p>
-          <p className="text-sm text-muted">{foe.boss ? `Jefe · potencia ${foe.power}` : `Potencia ${foe.power} de 96`}</p>
+          <h2 className="font-display text-2xl">Batalla</h2>
+          <p className="text-sm text-muted">Tu mascota combate sola cuando cae un pago, desde el primero. Elige solo la estrategia. Si gana, te deja un consejo para cuidar el dinero.</p>
+          <p className="mt-3 text-sm">
+            <span className="text-muted">Título · </span>
+            {titleFor(wins, pet.id)}
+            <span className="text-muted"> · {wins} {wins === 1 ? "victoria" : "victorias"}, {losses} {losses === 1 ? "retiro" : "retiros"} · nivel {xpLevel(xp)} · {stageFor(xp).name}</span>
+          </p>
+        </div>
+        <div className="flex w-full items-center gap-3 rounded-2xl border border-line bg-bg p-3">
+          <img src={foe.photo} alt="" width={56} height={56} decoding="async" className="size-[3.5rem] rounded-xl object-cover" />
+          <div>
+            <p className="font-semibold">{foe.name} · {typeLabel(foe.type)}</p>
+            <p className="text-sm text-muted">{foe.boss ? `Jefe · potencia ${foe.power}` : `Potencia ${foe.power} de 96`}</p>
+          </div>
         </div>
       </div>
-      <div className="grid justify-items-start gap-2">
+      <div className="grid gap-2">
         <h3 className="font-semibold">Tus habilidades · {pet.name}</h3>
+        <div className="grid gap-2 sm:grid-cols-2">
         {SKILLS.map((skill) => {
           const open = xp >= skill.minXp;
           return (
@@ -57,6 +55,7 @@ export function RpgPanel() {
             </button>
           );
         })}
+        </div>
       </div>
     </div>
   );
@@ -67,7 +66,7 @@ export function BattlePlay({ battle, paid, onClose }: { battle: BattleReport; pa
   return (
     <div className="grid gap-3">
       <div className="grid grid-cols-2 items-center gap-3">
-        <img src={battle.petPhoto} alt="" width={160} height={160} decoding="async" className="aspect-square w-full max-w-[10rem] rounded-2xl object-cover" />
+        <img src={won ? battle.petPhoto : battle.foePhoto} alt="" width={160} height={160} decoding="async" className="aspect-square w-full max-w-[10rem] rounded-2xl object-cover" />
         <div>
           <p className="text-xs font-semibold tracking-widest text-gold">{won ? "GANÓ" : "GANÓ EL RIVAL"}</p>
           <h3 className="font-display text-2xl">{won ? battle.petName : battle.foeName}</h3>

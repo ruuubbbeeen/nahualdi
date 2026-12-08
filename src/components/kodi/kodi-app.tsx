@@ -385,7 +385,7 @@ export function KodiApp() {
       {dataMode === "slow" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles lentos. Revisamos el pago cada 16 segundos.</p>}
       {dataMode === "save" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles. Revisamos el pago cada 10 segundos para gastar menos.</p>}
       {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
-      <header className="grid grid-cols-2 items-center gap-3 lg:max-w-[42rem] lg:grid-cols-[minmax(0,24rem)_16rem]">
+      <header className="grid max-w-full grid-cols-[minmax(0,28rem)_8.5rem] items-center gap-4 sm:grid-cols-[minmax(0,28rem)_14rem]">
         <div>
           <p className="text-xs font-semibold tracking-widest text-gold">NAHUALDI</p>
           <h1 className="font-display text-3xl">{petName}</h1>
