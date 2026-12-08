@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { INTRO_LINE, courierName, type ChatMsg, type Movement, type Source, type Vaquita, xpFor } from "@/lib/kodi/logic";
 import { petById, type SpeciesId } from "@/lib/kodi/pets";
-import { autoBattle, BATTLE_MIN_XP, nextEncounter, SKILLS, type BattleReport, type SkillId } from "@/lib/kodi/rpg";
+import { autoBattle, nextEncounter, SKILLS, type BattleReport, type SkillId } from "@/lib/kodi/rpg";
 
 const PENDING = "nahualdi-pending";
 const DEMO = "nahualdi-demo";
@@ -155,31 +155,26 @@ export const useKodi = create<Data & Actions>()(
           });
         }
         const xp = s.xp + xpFor(input.amountCents);
-        let battle: BattleReport | null = null;
-        let wins = s.wins;
-        let losses = s.losses;
-        if (xp >= BATTLE_MIN_XP) {
-          const foe = nextEncounter(xp, wins + losses);
-          battle = autoBattle({
-            xp,
-            species: s.species,
-            petName: s.petName.trim() || nameForSpecies(s.species),
-            strategy: s.strategy,
-            foeName: foe.name,
-            foePhoto: foe.photo,
-            foeId: foe.id,
-            foeType: foe.type,
-            foePower: foe.power,
-            boss: foe.boss,
-            amountCents: input.amountCents,
-            wins,
-          });
-          if (battle.over === "win") wins += 1;
-          else losses += 1;
-        }
+        const foe = nextEncounter(xp, s.wins + s.losses);
+        const battle = autoBattle({
+          xp,
+          species: s.species,
+          petName: s.petName.trim() || nameForSpecies(s.species),
+          strategy: s.strategy,
+          foeName: foe.name,
+          foePhoto: foe.photo,
+          foeId: foe.id,
+          foeType: foe.type,
+          foePower: foe.power,
+          boss: foe.boss,
+          amountCents: input.amountCents,
+          wins: s.wins,
+        });
+        const winsNext = s.wins + (battle.over === "win" ? 1 : 0);
+        const lossesNext = s.losses + (battle.over === "loss" ? 1 : 0);
         const pet = s.petName.trim() || nameForSpecies(s.species);
         const lastLine = input.direction === "in" ? `${pet} recibió ${input.concept}.` : `${pet} mandó ${input.concept}.`;
-        set({ movements: [movement, ...s.movements].slice(0, 80), vaquitas, xp, wins, losses, lastBattle: battle, lastLine });
+        set({ movements: [movement, ...s.movements].slice(0, 80), vaquitas, xp, wins: winsNext, losses: lossesNext, lastBattle: battle, lastLine });
         return { added: true, battle };
       },
       createVaquita: (input) =>
