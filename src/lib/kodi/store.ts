@@ -133,7 +133,18 @@ export const useKodi = create<Data & Actions>()(
         const pet = petById(species);
         set({ created: true, species, petName: pet.name, lastLine: `${pet.name} ya está contigo. Cada cobro lo recibe él.` });
       },
-      reopenPick: () => set({ created: false }),
+      reopenPick: () => set({
+        created: false,
+        xp: 0,
+        movements: [],
+        vaquitas: [],
+        chat: [],
+        lastLine: INTRO_LINE,
+        wins: 0,
+        losses: 0,
+        strategy: "coletazo",
+        lastBattle: null,
+      }),
       say: (text) => set({ lastLine: text }),
       pushKodi: (text) =>
         set((s) => ({

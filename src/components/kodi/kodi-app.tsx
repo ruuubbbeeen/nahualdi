@@ -586,7 +586,28 @@ export function KodiApp() {
           {movements.length > 0 && <button type="button" className={ghost + " mt-3"} onClick={() => useKodi.getState().wipePayments()}>Borrar los pagos</button>}
         </div>
       </section>
-      <button type="button" className={ghost + " justify-self-center"} onClick={() => { setAsDemo(false); setSessionLive(false); setWatch(null); writePendingCharge(null); writeSessionDemo(false); void clearPeyKey({ data: {} }); useKodi.getState().reopenPick(); }}>
+      <button type="button" className={ghost + " justify-self-center"} onClick={() => {
+        setAsDemo(false);
+        setSessionLive(false);
+        setWatch(null);
+        setOpenQr(null);
+        setSent(null);
+        setShowSentQr(false);
+        setBattle(null);
+        setReceipt(null);
+        setPickedId(null);
+        setError(null);
+        setPrinterHelp(false);
+        setPayState("wait");
+        setPayTries(0);
+        setInviteDraft({});
+        setTab("cobrar");
+        setBusy(false);
+        writePendingCharge(null);
+        writeSessionDemo(false);
+        void clearPeyKey({ data: {} });
+        useKodi.getState().reopenPick();
+      }}>
         Volver al inicio
       </button>
       {battle && receipt && (
