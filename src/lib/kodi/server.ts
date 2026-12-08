@@ -193,7 +193,7 @@ export const createCodiQr = createServerFn({ method: "POST" })
     }
     const pesos = Number((amountCents / 100).toFixed(2));
     if (!key) {
-      const qrDataUrl = await drawQr(`NAHUALDI PRUEBA\nNo es un cobro CoDi.\n${pesos.toFixed(2)} MXN\n${concept}\nRef ${numRef}`);
+      const qrDataUrl = await drawQr(`NAHUALDINI PRUEBA\nNo es un cobro CoDi.\n${pesos.toFixed(2)} MXN\n${concept}\nRef ${numRef}`);
       return { ok: true, mode: "demo", id: `demo_${numRef}`, qrDataUrl, numRef, concept, amountCents };
     }
     try {

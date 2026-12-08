@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, QrCode, Send, Swords, Users } from "lucide-react";
 import { BattlePlay, RpgPanel } from "@/components/kodi/rpg-panel";
 import { TOPICS } from "@/lib/kodi/faq";
-import { chargeNote, inviteSettled, makeRef, money, pesosToCents, sourceLabel, stageFor, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
+import { chargeNote, inviteSettled, makeRef, money, pesosToCents, sourceLabel, stageFor, ticketNote, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
 import { PETS, petById, type SpeciesId, type TypeId } from "@/lib/kodi/pets";
 import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, savePeyWebhook, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge, webhookStatus } from "@/lib/kodi/server";
 import { type BattleReport } from "@/lib/kodi/rpg";
@@ -409,6 +409,49 @@ export function KodiApp() {
     else window.open(link, "nahualdi-wa");
   }
 
+  async function sendTicket(row: { direction: Direction; amountCents: number; concept: string; counterparty: string; numRef: string; source: Source; at: number }) {
+    const popup = window.open("", "nahualdi-wa");
+    const png = drawTicket({
+      direction: row.direction,
+      amount: money(row.amountCents),
+      concept: row.concept,
+      who: row.counterparty,
+      ref: row.numRef,
+      when: whenLabel(row.at),
+      how: sourceLabel(row.source),
+    });
+    const note = ticketNote({ who: row.counterparty, amount: money(row.amountCents), concept: row.concept, ref: row.numRef, demo: row.source === "demo" });
+    try {
+      const blob = await (await fetch(png)).blob();
+      const file = new File([blob], "comprobante-nahualdini.png", { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], text: note, title: "Nahualdini" });
+          popup?.close();
+          return;
+        } catch (err) {
+          if ((err as Error).name === "AbortError") {
+            popup?.close();
+            return;
+          }
+        }
+      }
+    } catch {
+      /* sigue el enlace */
+    }
+    let url = "";
+    try {
+      const saved = await publishQr({ data: { png } });
+      if (saved.ok) url = `${window.location.origin}/qr/${saved.id}`;
+    } catch {
+      url = "";
+    }
+    const text = url ? `${note}\n\n${url}` : note;
+    const link = waLink(waPhone, text);
+    if (popup && !popup.closed) popup.location.href = link;
+    else window.open(link, "nahualdi-wa");
+  }
+
   function sendToPrinter() {
     const row = movements.find((m) => m.id === (pickedId ?? movements[0]?.id));
     if (!row) return;
@@ -423,7 +466,7 @@ export function KodiApp() {
     });
     const page = window.open("", "nahualdi-print", "popup,width=420,height=720");
     if (page) {
-      page.document.write(`<!DOCTYPE html><html><head><title>Ticket Nahualdi</title><style>${TICKET_CSS}</style></head><body>${html}<script>addEventListener("load",()=>{print()})<\/script></body></html>`);
+      page.document.write(`<!DOCTYPE html><html><head><title>Ticket Nahualdini</title><style>${TICKET_CSS}</style></head><body>${html}<script>addEventListener("load",()=>{print()})<\/script></body></html>`);
       page.document.close();
       return;
     }
@@ -436,7 +479,7 @@ export function KodiApp() {
   if (home) {
     return (
       <main className="mx-auto grid max-w-lg gap-2 px-4 py-3">
-        <h1 className="font-display text-3xl">Bienvenido a <span className="text-gold">Nahualdi</span></h1>
+        <h1 className="font-display text-3xl">Bienvenido a <span className="text-gold">Nahualdini</span></h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
         <p className="text-justify text-sm leading-5 text-muted">Elige a tu compañero. Se queda contigo y, cada vez que entre un pago, él lo recibe.</p>
         <ul className="grid gap-1.5">
@@ -520,7 +563,7 @@ export function KodiApp() {
       {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
       <header className="grid max-w-full grid-cols-[minmax(0,28rem)_8.5rem] items-center gap-4 sm:grid-cols-[minmax(0,28rem)_14rem]">
         <div>
-          <p className="text-xs font-semibold tracking-widest text-gold">NAHUALDI</p>
+          <p className="text-xs font-semibold tracking-widest text-gold">NAHUALDINI</p>
           <h1 className="font-display text-3xl">{petName}</h1>
           <p className="text-sm text-muted">{pet.species} · {stage.name}</p>
           <p className="mt-2 rounded-2xl bg-surface px-3 py-2 text-sm">{lastLine}</p>
@@ -597,11 +640,11 @@ export function KodiApp() {
                   useKodi.getState().addEnvio({ who: whoOut, phone, amountCents: cents, concept: conceptOut, numRef });
                   if (qr.mode === "live") armWatch({ qrId: qr.id, numRef, amountCents: cents, concept: conceptOut, counterparty: whoOut, vaquitaId: null });
                   const blob = await (await fetch(qr.qrDataUrl)).blob();
-                  const file = new File([blob], "cobro-nahualdi.png", { type: "image/png" });
+                  const file = new File([blob], "cobro-nahualdini.png", { type: "image/png" });
                   const warm = chargeNote({ who: whoOut, amount: money(cents), concept: conceptOut, ref: numRef, demo: qr.mode === "demo" });
                   if (navigator.canShare?.({ files: [file] })) {
                     try {
-                      await navigator.share({ files: [file], text: warm, title: "Nahualdi" });
+                      await navigator.share({ files: [file], text: warm, title: "Nahualdini" });
                       popup?.close();
                     } catch (err) {
                       if ((err as Error).name === "AbortError") popup?.close();
@@ -847,7 +890,7 @@ export function KodiApp() {
                     <label className="text-sm">WhatsApp para el ticket<input className={field} inputMode="tel" value={waPhone} onChange={(e) => setWaPhone(e.target.value)} /></label>
                     <div className="grid grid-cols-2 gap-2">
                       <button type="button" className={ghost} onClick={() => { setPrinterHelp(true); sendToPrinter(); }}>Imprimir ticket</button>
-                      <button type="button" className={ghost} onClick={() => window.open(waLink(waPhone, `Nahualdi · ${m.concept} · ${money(m.amountCents)} · ref ${m.numRef} · ${sourceLabel(m.source)}`), "_blank", "noopener,noreferrer")}>Enviar ticket por WhatsApp</button>
+                      <button type="button" className={ghost} onClick={() => void sendTicket(m)}>Enviar ticket por WhatsApp</button>
                     </div>
                   </div>
                 )}
@@ -959,6 +1002,59 @@ export function KodiApp() {
   );
 }
 
+function drawTicket(row: { direction: Direction; amount: string; concept: string; who: string; ref: string; when: string; how: string }): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = 720;
+  canvas.height = 980;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+  ctx.fillStyle = "#f6f1e4";
+  ctx.fillRect(0, 0, 720, 980);
+  ctx.fillStyle = "#1c1408";
+  ctx.textAlign = "center";
+  ctx.font = "700 34px sans-serif";
+  ctx.fillText("NAHUALDINI", 360, 110);
+  const rule = (y: number) => {
+    ctx.save();
+    ctx.strokeStyle = "#1c1408";
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.moveTo(90, y);
+    ctx.lineTo(630, y);
+    ctx.stroke();
+    ctx.restore();
+  };
+  rule(150);
+  ctx.font = "700 48px Georgia, serif";
+  ctx.fillText(`${row.direction === "in" ? "Entró" : "Salió"} ${row.amount}`, 360, 230);
+  ctx.font = "28px Georgia, serif";
+  ctx.fillText(row.concept.slice(0, 42), 360, 280);
+  rule(320);
+  const line = (label: string, value: string, y: number) => {
+    ctx.textAlign = "left";
+    ctx.font = "24px sans-serif";
+    ctx.fillStyle = "#5c5144";
+    ctx.fillText(label, 90, y);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#1c1408";
+    ctx.font = "700 24px sans-serif";
+    ctx.fillText(value.slice(0, 28), 630, y);
+  };
+  line("Quién", row.who, 390);
+  line("Referencia", row.ref, 450);
+  line("Cuándo", row.when, 510);
+  line("Origen", row.how, 570);
+  rule(620);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#1c1408";
+  ctx.font = "26px Georgia, serif";
+  ctx.fillText("Este cobro ya quedó registrado.", 360, 690);
+  ctx.fillText("Gracias.", 360, 730);
+  ctx.font = "18px sans-serif";
+  ctx.fillText("EQUIPO DUNFUNK", 360, 800);
+  return canvas.toDataURL("image/png");
+}
+
 function esc(value: string): string {
   return value.replace(/[&<>"']/g, (ch) => {
     if (ch === "&") return "&" + "amp;";
@@ -972,7 +1068,7 @@ function esc(value: string): string {
 const TICKET_CSS = `
   body { margin: 0; background: #fff; }
   .sheet { width: 72mm; margin: 0 auto; padding: 8mm 6mm 10mm; text-align: center; color: #1c1408; font-family: Georgia, "Times New Roman", serif; }
-  .brand { margin: 0; letter-spacing: .32em; font-size: 18px; font-family: sans-serif; font-weight: 700; }
+  .brand { margin: 0; letter-spacing: .16em; font-size: 18px; font-family: sans-serif; font-weight: 700; }
   .rule { border-top: 1px dashed #1c1408; margin: 4mm 0; }
   .amount { margin: 0; font-size: 26px; font-weight: 700; }
   .concept { margin: 1mm 0 0; font-size: 15px; }
@@ -984,7 +1080,7 @@ const TICKET_CSS = `
 
 function receiptHtml(row: { direction: Direction; amount: string; concept: string; who: string; ref: string; when: string; how: string }): string {
   const way = row.direction === "in" ? "Entró" : "Salió";
-  return `<div class="sheet"><p class="brand">NAHUALDI</p><div class="rule"></div><p class="amount">${way} ${esc(row.amount)}</p><p class="concept">${esc(row.concept)}</p><div class="rule"></div><p class="row"><span>Quién</span><b>${esc(row.who)}</b></p><p class="row"><span>Referencia</span><b>${esc(row.ref)}</b></p><p class="row"><span>Cuándo</span><b>${esc(row.when)}</b></p><p class="row"><span>Origen</span><b>${esc(row.how)}</b></p><div class="rule"></div><p class="thanks">Este cobro ya quedó registrado. Gracias.</p><p class="team">EQUIPO DUNFUNK</p></div>`;
+  return `<div class="sheet"><p class="brand">NAHUALDINI</p><div class="rule"></div><p class="amount">${way} ${esc(row.amount)}</p><p class="concept">${esc(row.concept)}</p><div class="rule"></div><p class="row"><span>Quién</span><b>${esc(row.who)}</b></p><p class="row"><span>Referencia</span><b>${esc(row.ref)}</b></p><p class="row"><span>Cuándo</span><b>${esc(row.when)}</b></p><p class="row"><span>Origen</span><b>${esc(row.how)}</b></p><div class="rule"></div><p class="thanks">Este cobro ya quedó registrado. Gracias.</p><p class="team">EQUIPO DUNFUNK</p></div>`;
 }
 
 function GrcNotice({ onClose }: { onClose: () => void }) {
@@ -1008,7 +1104,7 @@ function GrcNotice({ onClose }: { onClose: () => void }) {
         <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_0.5rem] gap-3">
         <div ref={box} className="grid gap-3 overflow-auto text-justify" onScroll={measure}>
         <p className="text-muted">Aviso de privacidad y controles del puesto. Equipo dunfunk.</p>
-        <p><span className="font-semibold">Responsable. </span>Equipo dunfunk. Puedes ejercer tus derechos ARCO: acceso, rectificación, cancelación y oposición. Escríbenos a <a className="font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>. Nahualdi no es un banco y no guarda el dinero.</p>
+        <p><span className="font-semibold">Responsable. </span>Equipo dunfunk. Puedes ejercer tus derechos ARCO: acceso, rectificación, cancelación y oposición. Escríbenos a <a className="font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>. Nahualdini no es un banco y no guarda el dinero.</p>
         <p><span className="font-semibold">Qué datos usamos. </span>El nombre de quien paga, el celular si tú lo escribes, el concepto, el monto y la referencia. La llave de Pey se cifra y no se queda en esta página.</p>
         <p><span className="font-semibold">Qué no pedimos. </span>CLABE, número de tarjeta, NIP, contraseña del banco ni datos de salud.</p>
         <p><span className="font-semibold">Para qué. </span>Armar el cobro con CoDi, avisar el pago, llevar la vaquita, el combate de la mascota y el ticket en este dispositivo.</p>
@@ -1016,7 +1112,7 @@ function GrcNotice({ onClose }: { onClose: () => void }) {
         <p><span className="font-semibold">Tus derechos. </span>Puedes pedir acceso, rectificación, cancelación u oposición. Escríbenos al correo. En este dispositivo también puedes borrar los pagos o volver al inicio: eso limpia el demo.</p>
         <p><span className="font-semibold">Cómo lo cuidamos. </span>La llave viaja en una cookie que la página no puede leer, cifrada y solo por HTTPS al publicar. El celular de la vaquita no se guarda. Del aviso enviado solo quedan los últimos 4 dígitos en este dispositivo, hasta que vuelves al inicio. Si Pey avisa que ya pagaron, comprobamos la firma. Si ese aviso no está configurado, preguntamos el estado y nos enteramos igual.</p>
         <p><span className="font-semibold">Cuánto tiempo. </span>El ticket, la vaquita y el combate se quedan en este navegador hasta que los borras o vuelves al inicio. El cobro en el servidor se elimina cuando vence.</p>
-        <p className="text-muted">Este aviso se da conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares, vigente desde el 21 de marzo de 2025. El pago con CoDi lo opera Banco de México a través de Pey. Nahualdi no capta dinero del público ni es una institución de fondos de pago electrónico.</p>
+        <p className="text-muted">Este aviso se da conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares, vigente desde el 21 de marzo de 2025. El pago con CoDi lo opera Banco de México a través de Pey. Nahualdini no capta dinero del público ni es una institución de fondos de pago electrónico.</p>
         </div>
         <div className="relative overflow-hidden rounded-full bg-line" aria-hidden="true">
           <div className="absolute inset-x-0 top-0 bg-gold" style={{ height: `${Math.round(seen * 100)}%` }} />

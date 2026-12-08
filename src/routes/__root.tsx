@@ -3,7 +3,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import appCss from "../styles.css?url";
 
-const APP_NAME = "Nahualdi — dunfunk";
+const APP_NAME = "Nahualdini — dunfunk";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -14,7 +14,7 @@ export const Route = createRootRoute({
       { name: "theme-color", content: "#12343f" },
       {
         name: "description",
-        content: "Nahualdi, del equipo dunfunk. Eliges un ajolote y se queda contigo. Cada cobro con CoDi lo recibe. Con nivel, combate y te deja un consejo para cuidar tu dinero.",
+        content: "Nahualdini, del equipo dunfunk. Eliges un ajolote y se queda contigo. Cada cobro con CoDi lo recibe. Con nivel, combate y te deja un consejo para cuidar tu dinero.",
       },
     ],
     links: [

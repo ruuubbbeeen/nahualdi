@@ -127,7 +127,7 @@ export function chargeNote(input: { who: string; amount: string; concept: string
     "Puedes pagarla con CoDi desde tu banco, con calma. El QR va con este mensaje por si prefieres escanearlo.",
   ];
   if (input.qrUrl) lines.push("", input.qrUrl);
-  if (input.demo) lines.push("", "Es una prueba de Nahualdi, así que todavía no hay que pagar.");
+  if (input.demo) lines.push("", "Es una prueba de Nahualdini, así que todavía no hay que pagar.");
   lines.push("", `Referencia ${input.ref}.`, "Gracias, de verdad.");
   return lines.join("\n");
 }
@@ -143,8 +143,22 @@ export function vaquitaNote(input: { who: string; amount: string; title: string;
     "",
     input.link,
   ];
-  if (input.demo) lines.push("", "Es una prueba de Nahualdi, así que todavía no hay que pagar.");
+  if (input.demo) lines.push("", "Es una prueba de Nahualdini, así que todavía no hay que pagar.");
   lines.push("", "Gracias por sumarte.");
+  return lines.join("\n");
+}
+
+export function ticketNote(input: { who: string; amount: string; concept: string; ref: string; demo: boolean }): string {
+  const name = input.who.trim();
+  const hello = name && name.toLowerCase() !== "alguien" ? `Hola, ${name}.` : "Hola.";
+  const lines = [
+    hello,
+    "",
+    `Te dejo el comprobante de ${input.amount}, por ${input.concept}.`,
+    "La imagen va con este mensaje, para que la tengas a la mano.",
+  ];
+  if (input.demo) lines.push("", "Es una prueba de Nahualdini. Nadie pagó de verdad.");
+  lines.push("", `Referencia ${input.ref}.`, "Gracias, de verdad.");
   return lines.join("\n");
 }
 

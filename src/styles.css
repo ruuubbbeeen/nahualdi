@@ -65,7 +65,7 @@
 .nahualdi-ticket { display: none; }
 .ticket-sheet { border-radius: 1rem; background: #f6f1e4; color: #1c1408; }
 .ticket-sheet .sheet { padding: 1rem 1rem 1.15rem; text-align: center; }
-.ticket-sheet .brand { margin: 0; letter-spacing: .32em; font-size: 1rem; font-weight: 700; }
+.ticket-sheet .brand { margin: 0; letter-spacing: .16em; font-size: 1rem; font-weight: 700; }
 .ticket-sheet .rule { border-top: 1px dashed #1c1408; margin: .7rem 0; }
 .ticket-sheet .amount { margin: 0; font-size: 1.45rem; font-weight: 700; }
 .ticket-sheet .concept { margin: .15rem 0 0; }
