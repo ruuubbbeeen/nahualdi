@@ -1,9 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ipAllowed } from "@/lib/kodi/guard";
 import { verifyWebhookHmac } from "@/lib/kodi/hmac";
-import { rememberPayment } from "@/lib/kodi/inbox.server";
-import { audit, findCharge } from "@/lib/kodi/ledger";
-import { allow, clientBucket } from "@/lib/kodi/limit";
+import { findCharge, rememberPayment, audit } from "@/lib/kodi/inbox.server";
+import { allowDurable, clientBucket } from "@/lib/kodi/limit";
 import { claimNonce, releaseNonce } from "@/lib/kodi/replay";
 
 function json(body: unknown, status = 200): Response {
@@ -17,6 +15,7 @@ async function handlePost({ request }: { request: Request }): Promise<Response> 
   }
   const raw = await request.text();
   if (raw.length > 100_000) return json({ ok: false, error: "payload grande" }, 413);
+  if (!(await allowDurable(clientBucket("webhook-ip"), 300, 10 * 60_000))) return json({ ok: false, error: "demasiados avisos" }, 429);
   const verdict = verifyWebhookHmac({
     secret: process.env.PEY_WEBHOOK_SECRET,
     id: request.headers.get("webhook-id") ?? "",
@@ -26,8 +25,12 @@ async function handlePost({ request }: { request: Request }): Promise<Response> 
   });
   if (verdict === "missing") return json({ ok: false, error: "falta PEY_WEBHOOK_SECRET" }, 503);
   if (verdict === "bad") return json({ ok: false, error: "firma inválida" }, 401);
-  if (!ipAllowed(request.headers.get("x-forwarded-for"), process.env.PEY_WEBHOOK_IPS)) return json({ ok: false, error: "origen no permitido" }, 403);
-  if (!(await allow(clientBucket("webhook"), 120, 10 * 60_000))) return json({ ok: false, error: "demasiados avisos" }, 429);
+  const allowlist = (process.env.PEY_WEBHOOK_IPS ?? "").split(",").map((item) => item.trim()).filter(Boolean);
+  if (allowlist.length > 0) {
+    const ip = (request.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() ?? "";
+    if (!allowlist.includes(ip)) return json({ ok: false, error: "origen no permitido" }, 403);
+  }
+  if (!(await allowDurable(clientBucket("webhook"), 120, 10 * 60_000))) return json({ ok: false, error: "demasiados avisos" }, 429);
   const hookId = request.headers.get("webhook-id")?.trim() ?? "";
   if ((await claimNonce(hookId)) === "replay") return json({ ok: true, duplicate: true });
   let body: Record<string, unknown>;
@@ -49,14 +52,20 @@ async function handlePost({ request }: { request: Request }): Promise<Response> 
   const qrRaw = body.codiQrId ?? body.qrId ?? "";
   const qrId = typeof qrRaw === "string" && qrRaw ? qrRaw.slice(0, 80) : transactionId;
   const numRef = String(body.numRef ?? "").replace(/\D/g, "").slice(0, 12);
+  let charge: Awaited<ReturnType<typeof findCharge>> = null;
   try {
-    const charge = await findCharge(qrId, numRef, amountCents);
-    if (!charge) {
-      await audit("webhook", "webhook_ignored", (qrId || numRef).slice(0, 80));
-      return json({ ok: true, ignored: true });
-    }
-    await rememberPayment({ transactionId, qrId: charge.id, amountCents: charge.amount_cents, numRef: charge.num_ref, merchant: charge.merchant });
-    await audit(charge.merchant, "webhook_ok", charge.id);
+    charge = await findCharge(qrId, numRef, amountCents);
+  } catch {
+    await releaseNonce(hookId);
+    return json({ ok: false, error: "no se pudo guardar" }, 500);
+  }
+  if (!charge) {
+    await audit("webhook", "webhook_ignored", (qrId || numRef).slice(0, 80));
+    return json({ ok: true, ignored: true });
+  }
+  try {
+    await rememberPayment({ transactionId, qrId: charge.id, amountCents: charge.amountCents, numRef: charge.numRef || numRef, merchantHash: charge.merchantHash });
+    await audit(charge.merchantHash, "webhook_ok", charge.id);
   } catch {
     await releaseNonce(hookId);
     return json({ ok: false, error: "no se pudo guardar" }, 500);

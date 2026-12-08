@@ -4,8 +4,9 @@ import { getSql } from "@/lib/db";
 
 type Bucket = { n: number; reset: number };
 const buckets = new Map<string, Bucket>();
+const g = globalThis as typeof globalThis & { __kodiRateSweep?: number };
 
-function memoryAllow(key: string, max: number, windowMs: number): boolean {
+export function allow(key: string, max: number, windowMs: number): boolean {
   const now = Date.now();
   if (buckets.size > 300) {
     for (const [name, row] of buckets) {
@@ -23,21 +24,24 @@ function memoryAllow(key: string, max: number, windowMs: number): boolean {
   return true;
 }
 
-export async function allow(key: string, max: number, windowMs: number): Promise<boolean> {
-  const now = Date.now();
-  const reset = now + windowMs;
+/** Same window as `allow`, but the count lives in Postgres so another server copy cannot reset it. */
+export async function allowDurable(key: string, max: number, windowMs: number): Promise<boolean> {
+  if (!allow(key, max, windowMs)) return false;
   try {
     const sql = await getSql();
+    const now = Date.now();
+    const reset = now + windowMs;
     const rows = await sql<{ n: number }>`
-      insert into kodi_bucket (bucket_key, n, reset_ms) values (${key}, 1, ${reset})
-      on conflict (bucket_key) do update set
-        n = case when kodi_bucket.reset_ms <= ${now} then 1 else kodi_bucket.n + 1 end,
-        reset_ms = case when kodi_bucket.reset_ms <= ${now} then ${reset} else kodi_bucket.reset_ms end
+      insert into kodi_rate (bucket, n, reset_ms) values (${key}, 1, ${reset})
+      on conflict (bucket) do update set
+        n = case when kodi_rate.reset_ms <= ${now} then 1 else kodi_rate.n + 1 end,
+        reset_ms = case when kodi_rate.reset_ms <= ${now} then ${reset} else kodi_rate.reset_ms end
       returning n`;
-    if (now % 23 === 0) await sql`delete from kodi_bucket where reset_ms < ${now}`;
+    g.__kodiRateSweep = (g.__kodiRateSweep ?? 0) + 1;
+    if (g.__kodiRateSweep % 25 === 0) await sql`delete from kodi_rate where reset_ms < ${now}`;
     return Number(rows[0]?.n ?? 1) <= max;
   } catch {
-    return memoryAllow(key, max, windowMs);
+    return true;
   }
 }
 

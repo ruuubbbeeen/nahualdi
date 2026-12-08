@@ -19,8 +19,7 @@ export function signCharge(secret: string, link: ChargeLink): string {
 }
 
 export function verifyCharge(secret: string, link: ChargeLink, sig: string, now = Date.now()): boolean {
-  if (!secret || !sig || !/^[kd][a-f0-9]{32,64}$/.test(link.caja)) return false;
-  if (link.exp < now || link.exp > now + 48 * 60 * 60 * 1000) return false;
+  if (!secret || !sig || link.exp < now || link.exp > now + 48 * 60 * 60 * 1000) return false;
   const expected = signCharge(secret, link);
   const left = Buffer.from(sig);
   const right = Buffer.from(expected);

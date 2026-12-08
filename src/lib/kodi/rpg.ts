@@ -76,11 +76,11 @@ export function autoBattle(input: {
   species: SpeciesId;
   petName: string;
   strategy: SkillId;
-  foeId: SpeciesId;
   foeName: string;
   foePhoto: string;
   foeType: TypeId;
   foePower: number;
+  foeId: SpeciesId;
   boss: boolean;
   amountCents: number;
   wins: number;

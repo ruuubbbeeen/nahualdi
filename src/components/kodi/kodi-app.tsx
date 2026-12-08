@@ -45,6 +45,7 @@ export function KodiApp() {
   const lastBattle = useKodi((s) => s.lastBattle);
   const [tab, setTab] = useState<Tab>("cobrar");
   const [busy, setBusy] = useState(false);
+  const [savingKey, setSavingKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dataMode, setDataMode] = useState<DataMode>("full");
   const [onlinePulse, setOnlinePulse] = useState(0);
@@ -52,7 +53,6 @@ export function KodiApp() {
   const [draftId, setDraftId] = useState<SpeciesId>("kodi");
   const [apiDraft, setApiDraft] = useState("");
   const [asDemo, setAsDemo] = useState(false);
-  const [savingKey, setSavingKey] = useState(false);
   const [sessionLive, setSessionLive] = useState(false);
   const [amountIn, setAmountIn] = useState("85");
   const [conceptIn, setConceptIn] = useState("Tacos al pastor");
@@ -71,25 +71,17 @@ export function KodiApp() {
   const [receipt, setReceipt] = useState<{ direction: Direction; amountCents: number; concept: string; counterparty: string; source: Source; numRef: string } | null>(null);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [printerHelp, setPrinterHelp] = useState(false);
+  const [linkNote, setLinkNote] = useState<string | null>(null);
   const [waPhone, setWaPhone] = useState("");
   const [vaquitaTitle, setVaquitaTitle] = useState("Pastel de la oficina");
   const [vaquitaGoal, setVaquitaGoal] = useState("600");
   const [vaquitaShare, setVaquitaShare] = useState("200");
   const [inviteDraft, setInviteDraft] = useState<Record<string, { name: string; phone: string }>>({});
-  const [linkNote, setLinkNote] = useState<string | null>(null);
   const [calm, setCalm] = useState(false);
   const pet = petById(species);
   const preview = created && (sessionLive || asDemo) ? pet : petById(draftId);
   const stage = useMemo(() => stageFor(xp), [xp]);
   const sum = useMemo(() => totals(movements), [movements]);
-
-  useEffect(() => {
-    for (const option of PETS) {
-      const img = new Image();
-      img.decoding = "async";
-      img.src = option.photo;
-    }
-  }, []);
 
   useEffect(() => {
     let cancel = false;
@@ -158,12 +150,11 @@ export function KodiApp() {
     if (cents == null || !sig) return;
     const seen = `nahualdi-link-${sig}`;
     if (sessionStorage.getItem(seen)) return;
-    const caja = params.get("caja") || "";
     const concept = params.get("concepto") || "Cobro";
     const who = params.get("quien") || "Alguien";
     const ref = params.get("ref") || "";
     const vaquita = params.get("vaquita") || "";
-    void verifyDemoCharge({ data: { amountCents: cents, concept, who, ref, vaquita, exp, sig, caja } }).then((res) => {
+    void verifyDemoCharge({ data: { amountCents: cents, concept, who, ref, vaquita, exp, sig } }).then((res) => {
       if (res.ok) sessionStorage.setItem(seen, "1");
       setLinkNote(res.ok ? "Listo. Ya le avisamos a quien armó la vaquita. Este enlace no se puede usar otra vez." : "Ese enlace ya se usó o ya se venció.");
     });
@@ -175,27 +166,29 @@ export function KodiApp() {
     const pull = () => {
       const ids = useKodi.getState().vaquitas.map((v) => v.id);
       if (ids.length === 0 || document.hidden) return;
-      void vaquitaPaid({ data: { ids } }).then((res) => {
-        if (stop) return;
-        for (const row of res.rows) {
-          const id = `caja-${row.vaquitaId}-${row.numRef}`;
-          const result = useKodi.getState().receive({
-            id,
-            amountCents: row.amountCents,
-            concept: row.concept,
-            counterparty: row.name,
-            numRef: row.numRef,
-            source: "aviso",
-            qrId: null,
-            vaquitaId: row.vaquitaId,
-            direction: "in",
-          });
-          if (!result.added) continue;
-          setPickedId(id);
-          setReceipt({ direction: "in", amountCents: row.amountCents, concept: row.concept, counterparty: row.name, source: "aviso", numRef: row.numRef });
-          if (result.battle) setBattle(result.battle);
-        }
-      }).catch(() => {});
+      void vaquitaPaid({ data: { ids } })
+        .then((res) => {
+          if (stop) return;
+          for (const row of res.rows) {
+            const id = `caja-${row.vaquitaId}-${row.numRef}`;
+            const result = useKodi.getState().receive({
+              id,
+              amountCents: row.amountCents,
+              concept: row.concept,
+              counterparty: row.name,
+              numRef: row.numRef,
+              source: "aviso",
+              qrId: null,
+              vaquitaId: row.vaquitaId,
+              direction: "in",
+            });
+            if (!result.added) continue;
+            setPickedId(id);
+            setReceipt({ direction: "in", amountCents: row.amountCents, concept: row.concept, counterparty: row.name, source: "aviso", numRef: row.numRef });
+            if (result.battle) setBattle(result.battle);
+          }
+        })
+        .catch(() => {});
     };
     pull();
     const timer = window.setInterval(pull, 8000);
@@ -240,14 +233,15 @@ export function KodiApp() {
           setPayState(res.status === "pending" ? "pending" : "wait");
           if (res.status !== "pending") attempt += 1;
           else attempt = 0;
-          setPayTries(attempt);
+          setPayTries((prev) => (prev === attempt ? prev : attempt));
           timer = window.setTimeout(tick, pollWait(readDataMode(), res.status === "pending" ? 0 : attempt));
         })
         .catch(() => {
           if (stop) return;
           attempt += 1;
           setPayTries(attempt);
-          setError(navigator.onLine === false ? "No hay internet. El cobro sigue esperando." : "Se cortó la red. Lo seguimos revisando.");
+          const note = navigator.onLine === false ? "No hay internet. El cobro sigue esperando." : "Se cortó la red. Lo seguimos revisando.";
+          setError((prev) => (prev === note ? prev : note));
           timer = window.setTimeout(tick, pollWait(readDataMode(), attempt));
         });
     };
@@ -306,6 +300,9 @@ export function KodiApp() {
   if (home) {
     return (
       <main className="mx-auto grid max-w-lg gap-4 px-4 py-6">
+        {PETS.map((option) => (
+          <link key={option.photo} rel="preload" as="image" href={option.photo} />
+        ))}
         <p className="text-xs font-semibold tracking-widest text-gold">DUNFUNK</p>
         <h1 className="font-display text-4xl">Bienvenido a Nahualdi</h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
@@ -344,23 +341,20 @@ export function KodiApp() {
           onClick={() => {
             setError(null);
             setSavingKey(true);
-            void savePeyKey({ data: { key: apiDraft.trim() } })
-              .then((res) => {
-                if (!res.ok) {
-                  setError(res.error);
-                  return;
-                }
-                writeSessionDemo(false);
-                setAsDemo(false);
-                setSessionLive(true);
-                setApiDraft("");
-                useKodi.getState().createAccount(draftId);
-              })
-              .catch(() => setError("No pude guardar la llave. Inténtalo otra vez."))
-              .finally(() => setSavingKey(false));
+            void savePeyKey({ data: { key: apiDraft.trim() } }).then((res) => {
+              if (!res.ok) {
+                setError(res.error);
+                return;
+              }
+              writeSessionDemo(false);
+              setAsDemo(false);
+              setSessionLive(true);
+              setApiDraft("");
+              useKodi.getState().createAccount(draftId);
+            }).catch(() => setError("No se pudo guardar la llave. Revisa tu conexión.")).finally(() => setSavingKey(false));
           }}
         >
-          {savingKey ? "Guardando la llave…" : booted ? "Entrar" : "Un segundo…"}
+          {!booted ? "Un segundo…" : savingKey ? "Guardando la llave…" : "Entrar"}
         </button>
         <button
           type="button"
@@ -385,6 +379,7 @@ export function KodiApp() {
 
   return (
     <main className="mx-auto grid max-w-6xl gap-4 px-4 py-4">
+      <link rel="preload" as="image" href={pet.photo} />
       {dataMode === "off" && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">No hay internet. El cobro no se da por hecho hasta que vuelva la red.</p>}
       {dataMode === "slow" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles lentos. Revisamos el pago cada 16 segundos.</p>}
       {dataMode === "save" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles. Revisamos el pago cada 10 segundos para gastar menos.</p>}
@@ -457,10 +452,10 @@ export function KodiApp() {
                 try {
                   const numRef = makeRef();
                   const qr = await createCodiQr({ data: { amountCents: cents, concept: conceptOut, numRef, expiration: 900, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
-                  if (!qr.ok) return setError(qr.error);
                   const push = await sendCodiPush({ data: { amountCents: cents, concept: conceptOut, numRef, phone, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
-                  setSent({ id: qr.id, qrDataUrl: qr.qrDataUrl, amountCents: cents, concept: conceptOut, who: whoOut, numRef, phone, mode: qr.mode });
+                  if (!qr.ok) return setError(qr.error);
                   if (!push.ok) return setError(push.error);
+                  setSent({ id: qr.id, qrDataUrl: qr.qrDataUrl, amountCents: cents, concept: conceptOut, who: whoOut, numRef, phone, mode: push.mode });
                   if (push.mode === "live") setWatch({ qrId: qr.id, numRef, amountCents: cents, concept: conceptOut, counterparty: whoOut, vaquitaId: null });
                 } catch {
                   setError("Se cortó la red. Inténtalo otra vez.");
@@ -517,7 +512,7 @@ export function KodiApp() {
                     <input className={field} placeholder="Nombre" value={draft.name} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, name: e.target.value } })} />
                     <input className={field} placeholder="Celular" value={draft.phone} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, phone: e.target.value } })} />
                     <div className="mt-2 grid gap-2">
-                      <button type="button" className={ghost} disabled={busy} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: draft.name || "Alguien", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el QR</button>
+                      <button type="button" className={ghost} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: draft.name || "Alguien", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el QR</button>
                       <button type="button" className={ghost} onClick={() => {
                         const phone = draft.phone.replace(/\D/g, "").slice(-10);
                         const ref = makeRef();
@@ -525,7 +520,7 @@ export function KodiApp() {
                         void signDemoCharge({ data: { amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, who, ref, vaquita: v.id, exp: 0 } }).then((signed) => {
                           if (!signed.ok) return setError(signed.error);
                           useKodi.getState().addInvite(v.id, { name: who, phone, numRef: ref, amountCents: v.shareCents });
-                          const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&caja=${encodeURIComponent(signed.caja)}&sig=${encodeURIComponent(signed.sig)}`;
+                          const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&sig=${encodeURIComponent(signed.sig)}`;
                           window.open(waLink(phone, `Te toca ${money(v.shareCents)} de ${v.title}. Abre el cobro: ${link}`), "_blank", "noopener,noreferrer");
                         });
                       }}>Mandar el cobro por WhatsApp</button>

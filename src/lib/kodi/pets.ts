@@ -25,7 +25,7 @@ export const PETS: Pet[] = [
     type: "water",
     species: "Ajolote del agua",
     blurb: "Ajolote del agua. Recibe cada peso con calma y te lo cuenta claro, como en el puesto. Si algo no cuadra, te lo dice de frente.",
-    photo: "/kodi-pet.svg",
+    photo: "/kodi-pet.png",
     palette: { ...cream, "--color-bg": "#12343f", "--color-surface": "#1a4554", "--color-surface-2": "#215264", "--color-line": "#3d6d7c" },
   },
   {
@@ -34,7 +34,7 @@ export const PETS: Pet[] = [
     type: "fire",
     species: "Ajolote del fuego",
     blurb: "Ajolote del fuego. Se enciende cuando el pago ya cayó y no se le escapa un peso. El maíz y la lumbre van con él.",
-    photo: "/xiuhte-pet.svg",
+    photo: "/xiuhte-pet.jpg",
     palette: { ...cream, "--color-bg": "#360903", "--color-surface": "#4a1a12", "--color-surface-2": "#5c2618", "--color-line": "#7a3a28" },
   },
   {
@@ -43,7 +43,7 @@ export const PETS: Pet[] = [
     type: "plant",
     species: "Ajolote de las plantas",
     blurb: "Ajolote de las plantas. Es frío y preciso: no suelta el dinero hasta que el ticket dice la verdad. El cacao va con él.",
-    photo: "/cacao-pet.svg",
+    photo: "/cacao-pet.jpg",
     palette: { ...cream, "--color-bg": "#260b10", "--color-surface": "#3a161c", "--color-surface-2": "#4c2228", "--color-line": "#6a3840" },
   },
 ];

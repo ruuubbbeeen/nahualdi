@@ -47,9 +47,7 @@ export function money(cents: number): string {
 }
 
 export function pesosToCents(raw: string): number | null {
-  const text = String(raw).trim().replace(",", ".");
-  if (text.startsWith("-")) return null;
-  const n = Number(text.replace(/[^\d.]/g, ""));
+  const n = Number(String(raw).replace(",", ".").replace(/[^\d.]/g, ""));
   if (!Number.isFinite(n) || n <= 0 || n > 100_000) return null;
   return Math.round(n * 100);
 }

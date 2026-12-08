@@ -1,13 +1,6 @@
-export function amountMatches(expected: number, got: number): boolean {
-  return Number.isInteger(expected) && Number.isInteger(got) && Math.abs(expected - got) <= 1;
-}
-
-export function ipAllowed(forwardedFor: string | null, allowlist: string | undefined): boolean {
-  const allowed = (allowlist ?? "")
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  if (allowed.length === 0) return true;
-  const ip = (forwardedFor ?? "").split(",")[0]?.trim() ?? "";
-  return ip.length > 0 && allowed.includes(ip);
+/** A CoDi report of 0 means Pey omitted the amount; the caller keeps the stored charge. */
+export function amountMatches(paidCents: number, expectedCents: number): boolean {
+  if (!Number.isFinite(paidCents) || !Number.isFinite(expectedCents) || expectedCents <= 0) return false;
+  if (paidCents === 0) return true;
+  return Math.abs(paidCents - expectedCents) <= 1;
 }
