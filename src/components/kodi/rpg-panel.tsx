@@ -81,6 +81,10 @@ export function RpgPanel() {
           );
         })}
         </div>
+        <div className="rounded-2xl border border-line bg-bg px-3 py-3 text-sm">
+          <p className="font-semibold">Rifas</p>
+          <p className="mt-1 text-muted">Próximamente, con tus monedas compras boletos para las rifas. Premiamos que cobres con la app y que tu mascota vaya creciendo.</p>
+        </div>
       </div>
     </div>
   );
