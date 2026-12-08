@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, QrCode, Send, Swords, Users } from "lucide-react";
 import { BattlePlay, RpgPanel } from "@/components/kodi/rpg-panel";
-import { answerLocal } from "@/lib/kodi/faq";
+import { TOPICS } from "@/lib/kodi/faq";
 import { chargeNote, inviteSettled, makeRef, money, pesosToCents, sourceLabel, stageFor, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
 import { PETS, petById, type SpeciesId, type TypeId } from "@/lib/kodi/pets";
 import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
@@ -42,10 +42,10 @@ export function KodiApp() {
   const movements = useKodi((s) => s.movements);
   const envios = useKodi((s) => s.envios);
   const vaquitas = useKodi((s) => s.vaquitas);
-  const chat = useKodi((s) => s.chat);
   const lastLine = useKodi((s) => s.lastLine);
   const lastBattle = useKodi((s) => s.lastBattle);
   const [tab, setTab] = useState<Tab>("cobrar");
+  const [doubt, setDoubt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [savingKey, setSavingKey] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -718,22 +718,19 @@ export function KodiApp() {
           {tab === "dudas" && (
             <div className="grid gap-3">
               <h2 className="font-display text-2xl">Dudas</h2>
-              <p className="text-sm text-muted">Estas son las más comunes. Si te queda otra, escríbele al equipo.</p>
+              <p className="text-sm text-muted">Toca una duda para ver la respuesta. Si te queda otra, escríbele al equipo.</p>
               <div className="flex flex-wrap gap-2">
-                {["¿CoDi cobra comisión?", "¿Cuánto tarda en llegar?", "¿Qué es una CLABE?", "¿Se muere si no pago?", "¿Cómo funciona la vaquita?", "¿Qué hago si el QR no se lee?"].map((q) => (
-                  <button key={q} type="button" className={ghost} onClick={() => {
-                    const local = answerLocal(q);
-                    useKodi.getState().pushKodi(local ?? "Escríbenos si te queda otra duda.");
-                  }}>{q}</button>
+                {TOPICS.map((item) => (
+                  <button key={item.q} type="button" className={ghost + (doubt === item.q ? " border-gold" : "")} onClick={() => setDoubt((current) => (current === item.q ? null : item.q))}>{item.q}</button>
                 ))}
               </div>
+              {TOPICS.filter((item) => item.q === doubt).map((item) => (
+                <p key={item.q} className="rounded-2xl bg-bg px-3 py-2 text-sm">{item.a}</p>
+              ))}
               <div className="rounded-2xl border border-line bg-bg p-3 text-sm">
                 <p className="font-semibold">Equipo dunfunk</p>
                 <p className="mt-1 text-muted">Si tienes más dudas, contáctanos.</p>
                 <a className="mt-2 inline-flex min-h-11 items-center font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>
-              </div>
-              <div className="grid max-h-64 gap-2 overflow-auto">
-                {chat.filter((m) => m.text).map((m) => <p key={m.id} className="rounded-2xl bg-bg px-3 py-2 text-sm">{m.text}</p>)}
               </div>
             </div>
           )}

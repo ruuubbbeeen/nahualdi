@@ -86,7 +86,7 @@ export function courierName(direction: Direction, seed: string): string {
   return names[n % names.length];
 }
 
-export function stageFor(xp: number): { name: string; progress: number } {
+export function stageFor(xp: number): { name: string; next: string | null; progress: number } {
   let current = STAGES[0];
   let next = STAGES[1];
   for (let i = 0; i < STAGES.length; i++) {
@@ -95,9 +95,9 @@ export function stageFor(xp: number): { name: string; progress: number } {
       next = STAGES[i + 1];
     }
   }
-  if (!next) return { name: current.name, progress: 1 };
+  if (!next) return { name: current.name, next: null, progress: 1 };
   const span = next.min - current.min;
-  return { name: current.name, progress: Math.min(1, (xp - current.min) / span) };
+  return { name: current.name, next: next.name, progress: Math.min(1, (xp - current.min) / span) };
 }
 
 export function totals(rows: Movement[]): { inn: number; out: number } {

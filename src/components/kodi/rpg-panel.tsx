@@ -15,16 +15,32 @@ export function RpgPanel() {
   const skills = movesFor(pet.type);
   const [first, second, third] = skills;
   const foe = nextEncounter(xp, wins + losses);
+  const stage = stageFor(xp);
+  const record = wins + losses === 0
+    ? "Todavía no combate. El primer pago lo saca."
+    : wins > 0 && losses === 0
+      ? wins === 1 ? "Ganó su primer combate." : `Lleva ${wins} victorias sin caer.`
+      : wins === losses
+        ? `Van parejos, ${wins} y ${losses}.`
+        : wins > losses
+          ? `Va arriba, ${wins} a ${losses}.`
+          : `Va abajo, ${wins} a ${losses}. El siguiente puede cambiarlo.`;
   return (
     <div className="grid gap-4">
       <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_16rem]">
         <div>
           <h2 className="font-display text-2xl">Batalla</h2>
           <p className="text-sm text-muted">Cuando cae un pago, {pet.name} combate solo. Tú nada más eliges el ataque. Si gana, te deja un consejo para cuidar el dinero.</p>
-          <p className="mt-3 text-sm">
-            {titleFor(wins, pet.id)}
-            <span className="text-muted"> · nivel {xpLevel(xp)} · {stageFor(xp).name} · {wins} {wins === 1 ? "victoria" : "victorias"} · {losses} {losses === 1 ? "derrota" : "derrotas"}</span>
-          </p>
+          <div className="mt-3 grid gap-1.5">
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="font-semibold">{titleFor(wins, pet.id)}</span>
+              <span className="text-muted">Nivel {xpLevel(xp)} · {stage.name}</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-bg">
+              <div className="h-full bg-gold transition-[width] duration-500" style={{ width: `${Math.round(stage.progress * 100)}%` }} />
+            </div>
+            <p className="text-sm text-muted">{record}{stage.next ? ` La barra va hacia ${stage.next}.` : " Ya está en la última etapa."}</p>
+          </div>
         </div>
         <div className="flex w-full items-center gap-3 rounded-2xl border border-line bg-bg p-3">
           <img src={foe.photo} alt="" width={56} height={56} decoding="async" className="size-[3.5rem] rounded-xl object-cover" />
