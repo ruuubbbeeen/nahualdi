@@ -6,7 +6,7 @@ import { chargeNote, inviteSettled, makeRef, money, pesosToCents, sourceLabel, s
 import { PETS, petById, type SpeciesId, type TypeId } from "@/lib/kodi/pets";
 import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
 import { type BattleReport } from "@/lib/kodi/rpg";
-import { readPendingCharge, readSessionDemo, useKodi, writePendingCharge, writeSessionDemo, type ReceiveInput } from "@/lib/kodi/store";
+import { readPendingCharges, readSessionDemo, useKodi, writePendingCharges, writeSessionDemo, type ReceiveInput } from "@/lib/kodi/store";
 
 type Tab = "cobrar" | "enviar" | "vaquita" | "reto" | "dudas";
 type DataMode = "off" | "slow" | "save" | "full";
@@ -85,7 +85,20 @@ export function KodiApp() {
   const [vaquitaFocus, setVaquitaFocus] = useState<string | null>(null);
   const vaquitaOpen = useRef(false);
   const heldBattle = useRef<BattleReport | null>(null);
+  const liveQueue = useRef<{ qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null }[]>([]);
   vaquitaOpen.current = vaquitaFocus != null;
+
+  function armWatch(next: { qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null }) {
+    liveQueue.current = [next, ...liveQueue.current.filter((row) => row.numRef !== next.numRef)].slice(0, 8);
+    writePendingCharges(liveQueue.current);
+    setWatch(next);
+  }
+
+  function dropWatch(numRef: string) {
+    liveQueue.current = liveQueue.current.filter((row) => row.numRef !== numRef);
+    writePendingCharges(liveQueue.current);
+    setWatch((current) => (current?.numRef === numRef ? liveQueue.current[0] ?? null : current));
+  }
   const pet = petById(species);
   const preview = created && (sessionLive || asDemo) ? pet : petById(draftId);
   const stage = useMemo(() => stageFor(xp), [xp]);
@@ -105,8 +118,11 @@ export function KodiApp() {
         .then((session) => {
           if (cancel || !session.live) return;
           setSessionLive(true);
-          const pending = readPendingCharge();
-          if (pending) setWatch(pending);
+          const pending = readPendingCharges();
+          if (pending.length > 0) {
+            liveQueue.current = pending;
+            setWatch(pending[0]);
+          }
         })
         .catch(() => {});
     });
@@ -250,42 +266,61 @@ export function KodiApp() {
         timer = window.setTimeout(tick, 2000);
         return;
       }
-      void syncCodiCharge({ data: { qrId: watch.qrId, numRef: watch.numRef } })
-        .then((res) => {
-          if (stop) return;
+      const pending = liveQueue.current.length > 0 ? liveQueue.current.slice() : [watch];
+      void Promise.all(
+        pending.map((item) =>
+          syncCodiCharge({ data: { qrId: item.qrId, numRef: item.numRef } })
+            .then((res) => ({ item, res }))
+            .catch(() => ({ item, res: null })),
+        ),
+      ).then((results) => {
+        if (stop) return;
+        let paidOne = false;
+        let waiting = false;
+        let failed = false;
+        for (const { item, res } of results) {
+          if (!res) {
+            failed = true;
+            continue;
+          }
           if (res.events.length > 0) {
-            setPayState("paid");
+            paidOne = true;
             for (const event of res.events) {
               land({
                 id: event.transactionId,
-                amountCents: event.amountCents || watch.amountCents,
-                concept: watch.concept,
-                counterparty: watch.counterparty,
-                numRef: event.numRef || watch.numRef,
+                amountCents: event.amountCents || item.amountCents,
+                concept: item.concept,
+                counterparty: item.counterparty,
+                numRef: event.numRef || item.numRef,
                 source: "pey",
-                qrId: watch.qrId,
-                vaquitaId: watch.vaquitaId,
+                qrId: item.qrId,
+                vaquitaId: item.vaquitaId,
                 direction: "in",
               });
             }
-            setWatch(null);
-            setOpenQr(null);
-            return;
+            dropWatch(item.numRef);
+            if (openQr?.numRef === item.numRef) setOpenQr(null);
+            continue;
           }
-          setPayState(res.status === "pending" ? "pending" : "wait");
-          if (res.status !== "pending") attempt += 1;
-          else attempt = 0;
-          setPayTries((prev) => (prev === attempt ? prev : attempt));
-          timer = window.setTimeout(tick, pollWait(readDataMode(), res.status === "pending" ? 0 : attempt));
-        })
-        .catch(() => {
-          if (stop) return;
+          if (res.status === "pending") waiting = true;
+        }
+        if (paidOne) setPayState("paid");
+        else setPayState(waiting ? "pending" : "wait");
+        if (failed) {
           attempt += 1;
           setPayTries(attempt);
           const note = navigator.onLine === false ? "No hay internet. El cobro sigue esperando." : "Se cortó la red. Lo seguimos revisando.";
           setError((prev) => (prev === note ? prev : note));
-          timer = window.setTimeout(tick, pollWait(readDataMode(), attempt));
-        });
+        } else if (waiting) {
+          attempt = 0;
+          setPayTries((prev) => (prev === 0 ? prev : 0));
+        } else {
+          attempt += 1;
+          setPayTries((prev) => (prev === attempt ? prev : attempt));
+        }
+        if (liveQueue.current.length === 0) return;
+        timer = window.setTimeout(tick, pollWait(readDataMode(), failed || !waiting ? attempt : 0));
+      });
     };
     const wake = () => {
       if (!document.hidden && !stop) {
@@ -301,10 +336,6 @@ export function KodiApp() {
       document.removeEventListener("visibilitychange", wake);
     };
   }, [watch, sessionLive, onlinePulse]);
-
-  useEffect(() => {
-    if (booted) writePendingCharge(watch);
-  }, [watch, booted]);
 
   function land(input: ReceiveInput) {
     const result = useKodi.getState().receive(input);
@@ -338,7 +369,7 @@ export function KodiApp() {
       }
       const next = { ...res, counterparty: input.counterparty, vaquitaId: input.vaquitaId };
       setOpenQr(next);
-      if (res.mode === "live") setWatch({ qrId: res.id, numRef: res.numRef, amountCents: res.amountCents, concept: res.concept, counterparty: input.counterparty, vaquitaId: input.vaquitaId });
+      if (res.mode === "live") armWatch({ qrId: res.id, numRef: res.numRef, amountCents: res.amountCents, concept: res.concept, counterparty: input.counterparty, vaquitaId: input.vaquitaId });
       useKodi.getState().say(res.mode === "live" ? "Este sí es un QR de CoDi. Cuando te paguen, te aviso." : "Este QR es de prueba. Si lo escanean, nadie está pagando.");
       return next;
     } catch {
@@ -549,6 +580,7 @@ export function KodiApp() {
                   setSent({ id: qr.id, qrDataUrl: qr.qrDataUrl, amountCents: cents, concept: conceptOut, who: whoOut, numRef, phone, mode: qr.mode });
                   setEnvioQr((prev) => ({ ...prev, [numRef]: { id: qr.id, qrDataUrl: qr.qrDataUrl, mode: qr.mode } }));
                   useKodi.getState().addEnvio({ who: whoOut, phone, amountCents: cents, concept: conceptOut, numRef });
+                  if (qr.mode === "live") armWatch({ qrId: qr.id, numRef, amountCents: cents, concept: conceptOut, counterparty: whoOut, vaquitaId: null });
                   const blob = await (await fetch(qr.qrDataUrl)).blob();
                   const file = new File([blob], "cobro-nahualdi.png", { type: "image/png" });
                   const warm = chargeNote({ who: whoOut, amount: money(cents), concept: conceptOut, ref: numRef, demo: qr.mode === "demo" });
@@ -565,7 +597,6 @@ export function KodiApp() {
                   }
                   const push = await sendCodiPush({ data: { amountCents: cents, concept: conceptOut, numRef, phone, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
                   if (!push.ok) return setError(push.error);
-                  if (push.mode === "live") setWatch({ qrId: qr.id, numRef, amountCents: cents, concept: conceptOut, counterparty: whoOut, vaquitaId: null });
                 } catch {
                   popup?.close();
                   setError("Se cortó la red. Inténtalo otra vez.");
@@ -608,11 +639,7 @@ export function KodiApp() {
                   </div>
                   {!paid && <button type="button" className={ghost} onClick={() => {
                     if (!useKodi.getState().removeEnvio(row.id)) return;
-                    if (watch?.numRef === row.numRef) {
-                      setWatch(null);
-                      setPayState("wait");
-                      writePendingCharge(null);
-                    }
+                    if (watch?.numRef === row.numRef) dropWatch(row.numRef);
                     if (sent?.numRef === row.numRef) setSent(null);
                     if (openEnvioQr === row.numRef) setOpenEnvioQr(null);
                   }}>Quitar</button>}
@@ -695,16 +722,36 @@ export function KodiApp() {
                         <button type="button" className={ghost} onClick={() => {
                           const phone = draft.phone.replace(/\D/g, "").slice(-10);
                           if (phone.length !== 10) return setError("Pon un celular de 10 dígitos.");
-                          const ref = makeRef();
                           const who = draft.name.trim() || "Alguien";
+                          const concept = `Vaquita: ${v.title}`;
                           setError(null);
-                          void signDemoCharge({ data: { amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, who, ref, vaquita: v.id, exp: 0 } }).then((signed) => {
-                            if (!signed.ok) return setError(signed.error);
-                            useKodi.getState().addInvite(v.id, { name: who, phone, numRef: ref, amountCents: v.shareCents });
+                          if (!sessionLive) {
+                            const ref = makeRef();
+                            void signDemoCharge({ data: { amountCents: v.shareCents, concept, who, ref, vaquita: v.id, exp: 0 } }).then((signed) => {
+                              if (!signed.ok) return setError(signed.error);
+                              useKodi.getState().addInvite(v.id, { name: who, phone, numRef: ref, amountCents: v.shareCents });
+                              setInviteDraft({ ...inviteDraft, [v.id]: { name: "", phone: "" } });
+                              const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&caja=${encodeURIComponent(signed.caja)}&sig=${encodeURIComponent(signed.sig)}`;
+                              window.open(waLink(phone, vaquitaNote({ who, amount: money(v.shareCents), title: v.title, link, demo: true })), "_blank", "noopener,noreferrer");
+                            });
+                            return;
+                          }
+                          const popup = window.open("", "nahualdi-wa");
+                          const numRef = makeRef();
+                          void (async () => {
+                            const qr = await createCodiQr({ data: { amountCents: v.shareCents, concept, numRef, expiration: 900, forceDemo: false, nonce: crypto.randomUUID() } });
+                            if (!qr.ok) {
+                              popup?.close();
+                              return setError(qr.error);
+                            }
+                            useKodi.getState().addInvite(v.id, { name: who, phone, numRef, amountCents: v.shareCents });
                             setInviteDraft({ ...inviteDraft, [v.id]: { name: "", phone: "" } });
-                            const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&caja=${encodeURIComponent(signed.caja)}&sig=${encodeURIComponent(signed.sig)}`;
-                            window.open(waLink(phone, vaquitaNote({ who, amount: money(v.shareCents), title: v.title, link, demo: !sessionLive })), "_blank", "noopener,noreferrer");
-                          });
+                            armWatch({ qrId: qr.id, numRef, amountCents: v.shareCents, concept, counterparty: who, vaquitaId: v.id });
+                            const warm = vaquitaNote({ who, amount: money(v.shareCents), title: v.title, link: "El código QR va junto con este mensaje.", demo: false });
+                            await openWhatsApp(popup, phone, warm, qr.qrDataUrl, numRef, concept, money(v.shareCents), who, false);
+                            const push = await sendCodiPush({ data: { amountCents: v.shareCents, concept, numRef, phone, forceDemo: false, nonce: crypto.randomUUID() } });
+                            if (!push.ok) setError(push.error);
+                          })();
                         }}>Mandar el cobro por WhatsApp</button>
                         {error && <p className="text-sm text-gold">{error}</p>}
                       </div>
@@ -772,6 +819,8 @@ export function KodiApp() {
       <button type="button" className={ghost} onClick={() => {
         setAsDemo(false);
         setSessionLive(false);
+        liveQueue.current = [];
+        writePendingCharges([]);
         setWatch(null);
         setOpenQr(null);
         setSent(null);
@@ -804,7 +853,6 @@ export function KodiApp() {
         setTab("cobrar");
         setBusy(false);
         setGrc(false);
-        writePendingCharge(null);
         writeSessionDemo(false);
         void clearPeyKey({ data: {} });
         useKodi.getState().reopenPick();

@@ -21,6 +21,25 @@ export function movesFor(type: TypeId): Skill[] {
 
 export const SKILLS: Skill[] = movesFor("water");
 
+const FOE_POOL: Record<TypeId, string[]> = {
+  water: ["Gotazo", "Marea", "Charco", "Riada", "Salpicón", "Ola", "Burbuja", "Cauce", "Rocío", "Laguna", "Chorro", "Poza", "Espuma", "Manantial", "Cascada", "Niebla"],
+  fire: ["Ceniza", "Lumbre", "Chamusco", "Fogata", "Ascua", "Humo", "Rescoldo", "Llama", "Tizón", "Fogonazo", "Yesca", "Carbón", "Chisporroteo", "Llamarada", "Brasero", "Pavesa"],
+  plant: ["Tallo", "Pétalo", "Semilla", "Bejuco", "Ortiga", "Zarcillo", "Copo", "Guía", "Brote", "Yema", "Vaina", "Liana", "Musgo", "Penca", "Savia", "Retoño"],
+};
+
+export function coinsFor(name: string): 1 | 2 | 3 {
+  let n = 0;
+  for (const ch of name) n = (n * 33 + ch.charCodeAt(0)) % 997;
+  return ((n % 3) + 1) as 1 | 2 | 3;
+}
+
+export function foeMoves(name: string, type: TypeId): [string, string, string] {
+  const pool = FOE_POOL[type];
+  let n = 0;
+  for (const ch of name) n = (n * 33 + ch.charCodeAt(0)) % 997;
+  return [pool[n % pool.length], pool[(n + 5) % pool.length], pool[(n + 11) % pool.length]];
+}
+
 function gesture(yours: SkillId, theirs: SkillId): number {
   if (yours === theirs) return 0;
   if ((yours === "coletazo" && theirs === "escama") || (yours === "escama" && theirs === "mensajero") || (yours === "mensajero" && theirs === "coletazo")) return 1;
@@ -42,6 +61,7 @@ export type BattleReport = {
   action: string;
   result: string;
   tip: string | null;
+  loot: number;
   log: string[];
   steps: { line: string; kodiHp: number; foeHp: number }[];
 };
@@ -124,7 +144,8 @@ export function nextEncounter(xp: number, fights: number) {
   const foe = boss ?? ENEMIES[(level + fights) % ENEMIES.length];
   const id: SpeciesId = foe.type === "water" ? "kodi" : foe.type === "fire" ? "xiuhte" : "cacao";
   const photo = foe.type === "water" ? "/foe-charco.jpg" : foe.type === "fire" ? "/foe-brasa.jpg" : "/foe-hoja.jpg";
-  return { name: foe.name, id, photo, type: foe.type, power: foe.power, boss: Boolean(foe.boss), level };
+  const moves = foeMoves(foe.name, foe.type);
+  return { name: foe.name, id, photo, type: foe.type, power: foe.power, boss: Boolean(foe.boss), level, moves, coins: coinsFor(foe.name) };
 }
 
 export function autoBattle(input: {
@@ -146,8 +167,9 @@ export function autoBattle(input: {
   const edge = beats(you.type, input.foeType);
   const yours = movesFor(you.type);
   const skill = yours.find((item) => item.id === input.strategy) ?? yours[0];
-  const foeMoves = movesFor(input.foeType);
-  const foeSkill = foeMoves[Math.floor(roll(input.amountCents * 3 + input.wins * 11 + 7) * 3) % 3];
+  const foeNames = foeMoves(input.foeName, input.foeType);
+  const foeSkill = { id: (["coletazo", "escama", "mensajero"] as SkillId[])[Math.floor(roll(input.amountCents * 3 + input.wins * 11 + 7) * 3) % 3], name: "" };
+  foeSkill.name = foeNames[["coletazo", "escama", "mensajero"].indexOf(foeSkill.id)];
   const hand = gesture(skill.id, foeSkill.id);
   const youPower = 14 + level * 3 + edge * 8 + hand * 14;
   const them = input.foePower + (input.boss ? 10 : 0);
@@ -159,8 +181,9 @@ export function autoBattle(input: {
   const foeMax = 36 + Math.round(input.foePower * 0.7);
   const kodiHp = win ? Math.max(8, Math.round(kodiMax * (0.35 + roll(input.amountCents + 3) * 0.4))) : 0;
   const foeHp = win ? 0 : Math.max(6, Math.round(foeMax * 0.3));
+  const loot = win ? coinsFor(input.foeName) : 0;
   const tip = TIPS[(input.wins + level + (win ? 0 : 2)) % TIPS.length];
-  const reason = hand > 0 ? `${skill.name} le gana a ${foeSkill.name}.` : hand < 0 ? `${foeSkill.name} le gana a ${skill.name}.` : `Empate: los dos usaron ${skill.name}.`;
+  const reason = hand > 0 ? `${skill.name} le gana a ${foeSkill.name}.` : hand < 0 ? `${foeSkill.name} le gana a ${skill.name}.` : `Empate: ${skill.name} y ${foeSkill.name} se anulan.`;
   const line = win
     ? `${input.petName} cierra el combate. ${reason}`
     : `${input.foeName} se queda el último golpe. ${reason}`;
@@ -182,6 +205,7 @@ export function autoBattle(input: {
     action: skill.name,
     result,
     tip,
+    loot,
     log: [line, result],
     steps: [
       { line: `${input.petName} usa ${skill.name}.`, kodiHp: kodiMax, foeHp: foeMax },

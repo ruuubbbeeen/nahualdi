@@ -9,12 +9,14 @@ export function RpgPanel() {
   const xp = useKodi((s) => s.xp);
   const wins = useKodi((s) => s.wins);
   const losses = useKodi((s) => s.losses);
+  const coins = useKodi((s) => s.coins);
   const strategy = useKodi((s) => s.strategy);
   const species = useKodi((s) => s.species);
   const pet = petById(species);
   const skills = movesFor(pet.type);
   const [first, second, third] = skills;
   const foe = nextEncounter(xp, wins + losses);
+  const [foeA, foeB, foeC] = foe.moves;
   const stage = stageFor(xp);
   const record = wins + losses === 0
     ? "Todavía no combate. El primer pago lo saca."
@@ -27,14 +29,14 @@ export function RpgPanel() {
           : `Va abajo, ${wins} a ${losses}. El siguiente puede cambiarlo.`;
   return (
     <div className="grid gap-4">
-      <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="grid items-stretch gap-4 sm:grid-cols-[minmax(0,1fr)_18rem]">
         <div>
           <h2 className="font-display text-2xl">Batalla</h2>
           <p className="text-sm text-muted">Cuando cae un pago, {pet.name} combate solo. Tú nada más eliges el ataque. Si gana, te deja un consejo para cuidar el dinero.</p>
           <div className="mt-3 grid gap-1.5">
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="font-semibold">{titleFor(wins, pet.id)}</span>
-              <span className="text-muted">Nivel {xpLevel(xp)} · {stage.name}</span>
+              <span className="text-muted">Nivel {xpLevel(xp)} · {stage.name} · {coins} {coins === 1 ? "moneda" : "monedas"}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-bg">
               <div className="h-full bg-gold transition-[width] duration-500" style={{ width: `${Math.round(stage.progress * 100)}%` }} />
@@ -42,19 +44,29 @@ export function RpgPanel() {
             <p className="text-sm text-muted">{record}{stage.next ? ` La barra va hacia ${stage.next}.` : " Ya está en la última etapa."}</p>
           </div>
         </div>
-        <div className="flex w-full items-center gap-3 rounded-2xl border border-line bg-bg p-3">
-          <img src={foe.photo} alt="" width={56} height={56} decoding="async" className="size-[3.5rem] rounded-xl object-cover" />
+        <div className="flex h-full flex-col items-center gap-3 rounded-2xl border border-line bg-bg p-3 text-center">
+          <img src={foe.photo} alt="" width={112} height={112} decoding="async" className="size-28 rounded-2xl object-cover" />
           <div>
-            <p className="font-semibold">{foe.name} · {typeLabel(foe.type)}</p>
-            <p className="text-sm text-muted">{foe.boss ? `Jefe · fuerza ${foe.power}` : `Fuerza ${foe.power}`}</p>
+            <p className="font-semibold">{foe.name} · {typeLabel(foe.type)}{foe.boss ? " · Jefe" : ""}</p>
+            <p className="mt-1 text-sm text-gold">Si ganas obtienes {foe.coins} {foe.coins === 1 ? "moneda" : "monedas"}</p>
+          </div>
+          <div className="grid w-full flex-1 grid-rows-3 gap-2">
+            {[foeA, foeB, foeC].map((name) => (
+              <p key={name} className="flex items-center justify-center rounded-xl bg-surface px-3 text-sm">{name}</p>
+            ))}
           </div>
         </div>
       </div>
       <div className="grid gap-2">
-        <h3 className="font-semibold">Ataques · {pet.name}</h3>
-        <p className="text-sm text-muted">Escoge uno. El rival saca el suyo al azar. {first.name} vence a {second.name}, {second.name} a {third.name} y {third.name} a {first.name}.</p>
+        <h3 className="font-semibold">Tu ataque · {pet.name}</h3>
+        <div className="flex items-end justify-between gap-3">
+          <p className="text-sm text-muted">{first.name} vence a {foeB}, {second.name} a {foeC} y {third.name} a {foeA}.</p>
+          <p className="shrink-0 text-sm font-semibold text-gold">Tienes {coins} {coins === 1 ? "moneda" : "monedas"}</p>
+        </div>
         <div className="grid grid-cols-3 gap-2">
-        {skills.map((skill) => (
+        {skills.map((skill) => {
+          const beats = skill.id === "coletazo" ? foeB : skill.id === "escama" ? foeC : foeA;
+          return (
             <button
               key={skill.id}
               type="button"
@@ -64,9 +76,10 @@ export function RpgPanel() {
               onClick={() => useKodi.getState().setStrategy(skill.id as SkillId)}
             >
               <span className="block text-left font-semibold">{skill.name}{strategy === skill.id ? " · en uso" : ""}</span>
-              <span className="text-sm text-muted">{skill.blurb}</span>
+              <span className="text-sm text-muted">Vence a {beats}.</span>
             </button>
-        ))}
+          );
+        })}
         </div>
       </div>
     </div>
@@ -84,6 +97,7 @@ export function BattlePlay({ battle, paid, onClose }: { battle: BattleReport; pa
           <h3 className="font-display text-2xl">{won ? battle.petName : battle.foeName}</h3>
           <p className="text-sm text-muted">Perdió {won ? battle.foeName : battle.petName}</p>
           <p className="mt-2 text-sm">Estrategia: {battle.action}</p>
+          {battle.loot > 0 && <p className="mt-2 text-sm text-gold">+{battle.loot} {battle.loot === 1 ? "moneda" : "monedas"}</p>}
           {paid && (
             <p className="mt-2 text-sm">
               <span className="font-semibold">{paid.amount}</span> · {paid.detail}

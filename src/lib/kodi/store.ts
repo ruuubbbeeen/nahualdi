@@ -2,9 +2,10 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { INTRO_LINE, courierName, type ChatMsg, type Envio, type Movement, type Source, type Vaquita, xpFor } from "@/lib/kodi/logic";
 import { petById, type SpeciesId } from "@/lib/kodi/pets";
-import { autoBattle, nextEncounter, SKILLS, type BattleReport, type SkillId } from "@/lib/kodi/rpg";
+import { autoBattle, coinsFor, nextEncounter, SKILLS, type BattleReport, type SkillId } from "@/lib/kodi/rpg";
 
 const PENDING = "nahualdi-pending";
+const QUEUE = "nahualdi-live";
 const DEMO = "nahualdi-demo";
 
 export type PendingCharge = {
@@ -41,6 +42,7 @@ type Data = {
   lastLine: string;
   wins: number;
   losses: number;
+  coins: number;
   strategy: SkillId;
   lastBattle: BattleReport | null;
 };
@@ -70,9 +72,7 @@ export function readPendingCharge(): PendingCharge | null {
   try {
     const raw = sessionStorage.getItem(PENDING);
     if (!raw) return null;
-    const data = JSON.parse(raw) as Partial<PendingCharge>;
-    if (!data.qrId || !data.numRef || !data.amountCents) return null;
-    return data as PendingCharge;
+    return asCharge(JSON.parse(raw) as Partial<PendingCharge>);
   } catch {
     return null;
   }
@@ -83,6 +83,48 @@ export function writePendingCharge(charge: PendingCharge | null) {
   try {
     if (!charge) sessionStorage.removeItem(PENDING);
     else sessionStorage.setItem(PENDING, JSON.stringify(charge));
+  } catch {
+    /* el navegador puede bloquearlo */
+  }
+}
+
+function asCharge(data: Partial<PendingCharge> | null): PendingCharge | null {
+  if (!data?.qrId || !data.numRef || !data.amountCents) return null;
+  return {
+    qrId: String(data.qrId).slice(0, 80),
+    numRef: String(data.numRef).slice(0, 12),
+    amountCents: data.amountCents,
+    concept: String(data.concept ?? "Cobro").slice(0, 80),
+    counterparty: String(data.counterparty ?? "Alguien").slice(0, 40),
+    vaquitaId: data.vaquitaId ? String(data.vaquitaId).slice(0, 40) : null,
+  };
+}
+
+export function readPendingCharges(): PendingCharge[] {
+  if (typeof sessionStorage === "undefined") return [];
+  try {
+    const raw = sessionStorage.getItem(QUEUE);
+    const parsed = raw ? (JSON.parse(raw) as Partial<PendingCharge>[]) : [];
+    const list = (Array.isArray(parsed) ? parsed : []).map((row) => asCharge(row)).filter((row): row is PendingCharge => row != null);
+    const one = readPendingCharge();
+    if (one && !list.some((row) => row.numRef === one.numRef)) list.unshift(one);
+    return list.slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+
+export function writePendingCharges(list: PendingCharge[]) {
+  if (typeof sessionStorage === "undefined") return;
+  try {
+    const next = list.slice(0, 8);
+    if (next.length === 0) {
+      sessionStorage.removeItem(QUEUE);
+      writePendingCharge(null);
+      return;
+    }
+    sessionStorage.setItem(QUEUE, JSON.stringify(next));
+    writePendingCharge(next[0]);
   } catch {
     /* el navegador puede bloquearlo */
   }
@@ -121,7 +163,8 @@ function sanitize(raw: Partial<Data> | null): Partial<Data> {
   const chat = Array.isArray(raw.chat) ? raw.chat.filter((row) => row && typeof row.text === "string").slice(0, 30) : [];
   const strategy: SkillId = raw.strategy === "escama" || raw.strategy === "mensajero" ? raw.strategy : "coletazo";
   const xp = typeof raw.xp === "number" && Number.isFinite(raw.xp) && raw.xp >= 0 ? Math.min(Math.floor(raw.xp), 1_000_000) : 0;
-  return { ...raw, species, movements, vaquitas, envios, cancelled, chat, strategy, xp };
+  const coins = typeof raw.coins === "number" && Number.isFinite(raw.coins) && raw.coins >= 0 ? Math.min(Math.floor(raw.coins), 1_000_000) : 0;
+  return { ...raw, species, movements, vaquitas, envios, cancelled, chat, strategy, xp, coins };
 }
 
 export const useKodi = create<Data & Actions>()(
@@ -139,6 +182,7 @@ export const useKodi = create<Data & Actions>()(
       lastLine: INTRO_LINE,
       wins: 0,
       losses: 0,
+      coins: 0,
       strategy: "coletazo",
       lastBattle: null,
       createAccount: (species) => {
@@ -156,6 +200,7 @@ export const useKodi = create<Data & Actions>()(
         lastLine: INTRO_LINE,
         wins: 0,
         losses: 0,
+        coins: 0,
         strategy: "coletazo",
         lastBattle: null,
       }),
@@ -199,9 +244,10 @@ export const useKodi = create<Data & Actions>()(
         });
         const winsNext = s.wins + (battle.over === "win" ? 1 : 0);
         const lossesNext = s.losses + (battle.over === "loss" ? 1 : 0);
+        const loot = battle.over === "win" ? coinsFor(foe.name) : 0;
         const pet = s.petName.trim() || nameForSpecies(s.species);
         const lastLine = input.direction === "in" ? `${pet} recibió ${input.concept}.` : `${pet} mandó ${input.concept}.`;
-        set({ movements: [movement, ...s.movements].slice(0, 80), vaquitas, xp, wins: winsNext, losses: lossesNext, lastBattle: battle, lastLine });
+        set({ movements: [movement, ...s.movements].slice(0, 80), vaquitas, xp, wins: winsNext, losses: lossesNext, coins: s.coins + loot, lastBattle: battle, lastLine });
         return { added: true, battle };
       },
       createVaquita: (input) => {
@@ -258,6 +304,7 @@ export const useKodi = create<Data & Actions>()(
         lastLine: s.lastLine,
         wins: s.wins,
         losses: s.losses,
+        coins: s.coins,
         strategy: s.strategy,
         lastBattle: s.lastBattle,
       }),

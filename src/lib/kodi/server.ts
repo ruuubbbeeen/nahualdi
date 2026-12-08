@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { audit, merchantHash, ownedCharge, paymentsFor, recordCharge, rememberPayment, roomFor, vaquitaPays } from "@/lib/kodi/inbox.server";
+import { audit, merchantHash, ownedCharge, paymentsFor, pushIdsFor, recordCharge, rememberPayment, roomFor, vaquitaPays } from "@/lib/kodi/inbox.server";
 import { allowDurable, clientBucket } from "@/lib/kodi/limit";
 import { claimNonce } from "@/lib/kodi/replay";
 import { amountMatches } from "@/lib/kodi/guard";
@@ -149,7 +149,7 @@ export const createCodiQr = createServerFn({ method: "POST" })
     const amountCents = data?.amountCents;
     const numRef = String(data?.numRef ?? "");
     const nonce = validNonce(data?.nonce);
-    if (!Number.isInteger(amountCents) || amountCents < 1 || amountCents > 10_000_000 || !/^\d{4,12}$/.test(numRef) || !nonce) {
+    if (!Number.isInteger(amountCents) || amountCents < 1 || amountCents > 10_000_000 || !/^\d{1,7}$/.test(numRef) || !nonce) {
       return { ok: false, error: "Revisa el monto y el concepto." };
     }
     if (!(await allowDurable(clientBucket("qr"), 30, 10 * 60_000))) return { ok: false, error: "Demasiados cobros. Espera un momento." };
@@ -194,9 +194,9 @@ export const sendCodiPush = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<PushResult> => {
     const amountCents = data?.amountCents;
     const phone = String(data?.phone ?? "").replace(/\D/g, "").slice(-10);
-    const numRef = String(data?.numRef ?? "").replace(/\D/g, "").slice(0, 7) || "1";
+    const numRef = String(data?.numRef ?? "").replace(/\D/g, "");
     const nonce = validNonce(data?.nonce);
-    if (!Number.isInteger(amountCents) || amountCents < 1 || amountCents > 10_000_000 || !/^\d{10}$/.test(phone) || !nonce) {
+    if (!Number.isInteger(amountCents) || amountCents < 1 || amountCents > 10_000_000 || !/^\d{10}$/.test(phone) || !/^\d{1,7}$/.test(numRef) || !nonce) {
       return { ok: false, error: "Revisa el monto y el celular." };
     }
     if (!(await allowDurable(clientBucket("aviso"), 20, 10 * 60_000))) return { ok: false, error: "Demasiados avisos. Espera un momento." };
@@ -219,13 +219,13 @@ export const sendCodiPush = createServerFn({ method: "POST" })
       const res = await peyFetch("https://api.pey.mx/codi/pn", {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ amount: Number((amountCents / 100).toFixed(2)), concept, phone: `+52${phone}`, numRef }),
+        body: JSON.stringify({ amount: Number((amountCents / 100).toFixed(2)), concept, phoneNumber: phone, expiration: 900, numRef }),
       });
-      const body = (await res.json()) as { id?: string };
-      if (!res.ok) return { ok: false, error: "Pey no mandó el aviso. Revisa el celular." };
-      const id = (body.id ?? numRef).slice(0, 80);
+      const body = (await res.json()) as { transactionId?: string; codiId?: string };
+      if (!res.ok || !body.transactionId) return { ok: false, error: "Pey no mandó el aviso. Revisa el celular." };
+      const id = body.transactionId.slice(0, 80);
       await keepCharge({ id, key, kind: "push", numRef, amountCents, concept });
-      return { ok: true, mode: "live", id, codiId: body.id ?? null, phone, numRef, concept, amountCents };
+      return { ok: true, mode: "live", id, codiId: body.codiId ?? null, phone, numRef, concept, amountCents };
     } catch {
       return { ok: false, error: "Se cortó la red al enviar. Inténtalo otra vez." };
     }
@@ -253,11 +253,14 @@ export const syncCodiCharge = createServerFn({ method: "POST" })
         method: "GET",
         headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` },
       });
-      if (!res.ok) return { ok: true, status: "wait", events: [] };
-      const body = (await res.json()) as { items?: { id?: string; status?: string; amount?: number; datePaid?: number }[] };
+      const body = res.ok
+        ? ((await res.json()) as { items?: { id?: string; status?: string; amount?: number | string; datePaid?: number }[]; transactions?: { id?: string; status?: string; amount?: number | string; datePaid?: number }[] } | { id?: string; status?: string; amount?: number | string; datePaid?: number }[])
+        : { items: [] };
+      const list = Array.isArray(body) ? body : body.items ?? body.transactions ?? [];
       const events: PollResult["events"] = [];
-      for (const row of body.items ?? []) {
-        if (row.status !== "PAID" && typeof row.datePaid !== "number") continue;
+      for (const row of list) {
+        const status = String(row.status ?? "").toUpperCase();
+        if (status !== "PAID" && status !== "COMPLETED" && typeof row.datePaid !== "number") continue;
         const reported = Math.round(Number(row.amount ?? 0) * 100) || 0;
         if (reported <= 0 || !amountMatches(reported, expected)) continue;
         const amountCents = reported > 0 ? reported : expected;
@@ -267,6 +270,27 @@ export const syncCodiCharge = createServerFn({ method: "POST" })
           await rememberPayment({ ...event, merchantHash: merchant });
         } catch {
           /* el aviso igual le llega al puesto */
+        }
+      }
+      if (events.length === 0) {
+        for (const pushId of await pushIdsFor(merchant, numRef)) {
+          const one = await peyFetch(`https://api.pey.mx/transaction/${encodeURIComponent(pushId)}`, {
+            method: "GET",
+            headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` },
+          });
+          if (!one.ok) continue;
+          const row = (await one.json()) as { id?: string; status?: string; amount?: number | string; datePaid?: number };
+          const status = String(row.status ?? "").toUpperCase();
+          if (status !== "PAID" && typeof row.datePaid !== "number") continue;
+          const reported = Math.round(Number(row.amount ?? 0) * 100) || 0;
+          if (reported <= 0 || !amountMatches(reported, expected)) continue;
+          const event = { transactionId: String(row.id ?? pushId).slice(0, 80), qrId, amountCents: reported, numRef };
+          events.push(event);
+          try {
+            await rememberPayment({ ...event, merchantHash: merchant });
+          } catch {
+            /* el aviso igual le llega al puesto */
+          }
         }
       }
       return { ok: true, status: events.length > 0 ? "paid" : "pending", events };

@@ -73,6 +73,16 @@ export async function ownedCharge(merchant: string, qrId: string, numRef: string
   return { id: row.id, merchantHash: row.merchant_hash, amountCents: Number(row.amount_cents), numRef: row.num_ref };
 }
 
+export async function pushIdsFor(merchant: string, numRef: string): Promise<string[]> {
+  if (!merchant || !/^\d{1,7}$/.test(numRef)) return [];
+  const sql = await getSql();
+  const rows = await sql<{ id: string }>`
+    select id from kodi_charge
+    where merchant_hash = ${merchant} and kind = 'push' and num_ref = ${numRef} and until_ms > ${Date.now()}
+    limit 3`;
+  return rows.map((row) => row.id).filter((id) => id !== numRef);
+}
+
 export async function roomFor(merchant: string, cents: number): Promise<"ok" | "capped" | "down"> {
   if (!merchant) return "ok";
   const raw = Number(process.env.NAHUALDI_DAILY_CAP_CENTS ?? 5_000_000);
