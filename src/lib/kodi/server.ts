@@ -144,13 +144,19 @@ export const createCodiQr = createServerFn({ method: "POST" })
       return { ok: false, error: "Revisa el monto y el concepto." };
     }
     if (!(await allowDurable(clientBucket("qr"), 30, 10 * 60_000))) return { ok: false, error: "Demasiados cobros. Espera un momento." };
-    if ((await claimNonce(nonce)) === "replay") return { ok: false, error: "Esa solicitud ya se usó." };
+    const nonceState = await claimNonce(nonce);
+    if (nonceState === "replay") return { ok: false, error: "Esa solicitud ya se usó." };
+    if (nonceState === "down") return { ok: false, error: "No pude guardar la solicitud. Inténtalo otra vez." };
     const concept = cleanConcept(String(data.concept ?? ""));
     const key = data.forceDemo ? "" : await readPeyKey();
     if (!data.forceDemo && key.length < 12) return { ok: false, error: "Vuelve a poner la llave de Pey." };
-    if (key && !(await roomFor(merchantHash(key), amountCents))) {
-      await audit(merchantHash(key), "charge_capped", String(amountCents));
-      return { ok: false, error: "Hoy ya llegaste al tope de cobros. Mañana puedes seguir." };
+    if (key) {
+      const room = await roomFor(merchantHash(key), amountCents);
+      if (room === "capped") {
+        await audit(merchantHash(key), "charge_capped", String(amountCents));
+        return { ok: false, error: "Hoy ya llegaste al tope de cobros. Mañana puedes seguir." };
+      }
+      if (room === "down") return { ok: false, error: "No pude revisar el tope. Inténtalo en un momento." };
     }
     const pesos = Number((amountCents / 100).toFixed(2));
     if (!key) {
@@ -185,13 +191,19 @@ export const sendCodiPush = createServerFn({ method: "POST" })
       return { ok: false, error: "Revisa el monto y el celular." };
     }
     if (!(await allowDurable(clientBucket("aviso"), 20, 10 * 60_000))) return { ok: false, error: "Demasiados avisos. Espera un momento." };
-    if ((await claimNonce(nonce)) === "replay") return { ok: false, error: "Esa solicitud ya se usó." };
+    const nonceState = await claimNonce(nonce);
+    if (nonceState === "replay") return { ok: false, error: "Esa solicitud ya se usó." };
+    if (nonceState === "down") return { ok: false, error: "No pude guardar la solicitud. Inténtalo otra vez." };
     const concept = cleanConcept(String(data.concept ?? ""));
     const key = data.forceDemo ? "" : await readPeyKey();
     if (!data.forceDemo && key.length < 12) return { ok: false, error: "Vuelve a poner la llave de Pey." };
-    if (key && !(await roomFor(merchantHash(key), amountCents))) {
-      await audit(merchantHash(key), "charge_capped", String(amountCents));
-      return { ok: false, error: "Hoy ya llegaste al tope de cobros. Mañana puedes seguir." };
+    if (key) {
+      const room = await roomFor(merchantHash(key), amountCents);
+      if (room === "capped") {
+        await audit(merchantHash(key), "charge_capped", String(amountCents));
+        return { ok: false, error: "Hoy ya llegaste al tope de cobros. Mañana puedes seguir." };
+      }
+      if (room === "down") return { ok: false, error: "No pude revisar el tope. Inténtalo en un momento." };
     }
     if (!key) return { ok: true, mode: "demo", id: `demo_${numRef}`, codiId: null, phone, numRef, concept, amountCents };
     try {
@@ -238,7 +250,7 @@ export const syncCodiCharge = createServerFn({ method: "POST" })
       for (const row of body.items ?? []) {
         if (row.status !== "PAID" && typeof row.datePaid !== "number") continue;
         const reported = Math.round(Number(row.amount ?? 0) * 100) || 0;
-        if (!amountMatches(reported, expected)) continue;
+        if (reported <= 0 || !amountMatches(reported, expected)) continue;
         const amountCents = reported > 0 ? reported : expected;
         const event = { transactionId: String(row.id ?? qrId).slice(0, 80), qrId, amountCents, numRef };
         events.push(event);

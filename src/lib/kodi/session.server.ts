@@ -181,7 +181,7 @@ export async function cajaOf(key?: string): Promise<string> {
 
 export async function linkSecret(): Promise<string> {
   if (g.__kodiLinkSecret) return g.__kodiLinkSecret;
-  const fromEnv = process.env.NAHUALDI_LINK_SECRET?.trim() || process.env.PEY_WEBHOOK_SECRET?.trim();
+  const fromEnv = process.env.NAHUALDI_LINK_SECRET?.trim();
   if (fromEnv) {
     g.__kodiLinkSecret = fromEnv;
     return fromEnv;

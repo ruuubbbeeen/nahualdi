@@ -73,8 +73,8 @@ export async function ownedCharge(merchant: string, qrId: string, numRef: string
   return { id: row.id, merchantHash: row.merchant_hash, amountCents: Number(row.amount_cents), numRef: row.num_ref };
 }
 
-export async function roomFor(merchant: string, cents: number): Promise<boolean> {
-  if (!merchant) return true;
+export async function roomFor(merchant: string, cents: number): Promise<"ok" | "capped" | "down"> {
+  if (!merchant) return "ok";
   const raw = Number(process.env.NAHUALDI_DAILY_CAP_CENTS ?? 5_000_000);
   const cap = Number.isFinite(raw) && raw >= 100 ? Math.min(Math.floor(raw), 100_000_000) : 5_000_000;
   try {
@@ -86,9 +86,9 @@ export async function roomFor(merchant: string, cents: number): Promise<boolean>
         where merchant_hash = ${merchant} and created_ms > ${since}
         group by num_ref
       ) same_ref`;
-    return Number(rows[0]?.total ?? 0) + cents <= cap;
+    return Number(rows[0]?.total ?? 0) + cents <= cap ? "ok" : "capped";
   } catch {
-    return true;
+    return "down";
   }
 }
 

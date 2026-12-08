@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { verifyWebhookHmac } from "@/lib/kodi/hmac";
 import { findCharge, rememberPayment, audit } from "@/lib/kodi/inbox.server";
-import { allowDurable, clientBucket } from "@/lib/kodi/limit";
+import { allowDurable, clientBucket, ipFrom } from "@/lib/kodi/limit";
 import { claimNonce, releaseNonce } from "@/lib/kodi/replay";
 
 function json(body: unknown, status = 200): Response {
@@ -27,12 +27,14 @@ async function handlePost({ request }: { request: Request }): Promise<Response> 
   if (verdict === "bad") return json({ ok: false, error: "firma inválida" }, 401);
   const allowlist = (process.env.PEY_WEBHOOK_IPS ?? "").split(",").map((item) => item.trim()).filter(Boolean);
   if (allowlist.length > 0) {
-    const ip = (request.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() ?? "";
+    const ip = ipFrom(request.headers);
     if (!allowlist.includes(ip)) return json({ ok: false, error: "origen no permitido" }, 403);
   }
   if (!(await allowDurable(clientBucket("webhook"), 120, 10 * 60_000))) return json({ ok: false, error: "demasiados avisos" }, 429);
   const hookId = request.headers.get("webhook-id")?.trim() ?? "";
-  if ((await claimNonce(hookId)) === "replay") return json({ ok: true, duplicate: true });
+  const claimed = await claimNonce(hookId);
+  if (claimed === "replay") return json({ ok: true, duplicate: true });
+  if (claimed === "down") return json({ ok: false, error: "no se pudo guardar" }, 503);
   let body: Record<string, unknown>;
   try {
     const parsed = JSON.parse(raw) as unknown;

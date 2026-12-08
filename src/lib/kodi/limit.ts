@@ -39,16 +39,24 @@ export async function allowDurable(key: string, max: number, windowMs: number): 
       returning n`;
     g.__kodiRateSweep = (g.__kodiRateSweep ?? 0) + 1;
     if (g.__kodiRateSweep % 25 === 0) await sql`delete from kodi_rate where reset_ms < ${now}`;
-    return Number(rows[0]?.n ?? 1) <= max;
+    return Number(rows[0]?.n ?? max + 1) <= max;
   } catch {
-    return true;
+    return false;
   }
+}
+
+export function ipFrom(headers: { get(name: string): string | null }): string {
+  const one = (value: string | null | undefined) => {
+    const hop = (value ?? "").split(",").map((part) => part.trim()).filter(Boolean).at(-1) ?? "";
+    return hop.length > 0 && hop.length <= 64 ? hop : "";
+  };
+  return one(headers.get("x-real-ip")) || one(headers.get("x-vercel-forwarded-for")) || one(headers.get("x-forwarded-for")) || "local";
 }
 
 export function clientBucket(label: string): string {
   let ip = "local";
   try {
-    ip = (getRequest().headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim().slice(0, 64) || "local";
+    ip = ipFrom(getRequest().headers);
   } catch {
     ip = "local";
   }

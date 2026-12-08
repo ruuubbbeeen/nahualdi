@@ -31,7 +31,7 @@ function memoryRelease(id: string) {
   replayMap().delete(id);
 }
 
-export async function claimNonce(id: string): Promise<"new" | "replay"> {
+export async function claimNonce(id: string): Promise<"new" | "replay" | "down"> {
   const now = Date.now();
   if (memoryClaim(id, now) === "replay") return "replay";
   try {
@@ -46,7 +46,8 @@ export async function claimNonce(id: string): Promise<"new" | "replay"> {
     g.__kodiSweep = (g.__kodiSweep ?? 0) + 1;
     if (g.__kodiSweep % 25 === 0) await sql`delete from kodi_nonce where until_ms < ${now}`;
   } catch {
-    /* esta copia ya lo reservó */
+    memoryRelease(id);
+    return "down";
   }
   return "new";
 }
