@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { getSql } from "@/lib/db";
+import { amountMatches } from "@/lib/kodi/guard";
 
 export type InboxEvent = { transactionId: string; qrId: string; amountCents: number; numRef: string; merchantHash: string };
 
@@ -46,7 +47,7 @@ export async function findCharge(qrId: string, numRef: string, amountCents: numb
     order by case when id = ${qrId} then 0 else 1 end, created_ms desc
     limit 5`;
   const exact = rows.find((row) => row.id === qrId);
-  const near = (cents: number) => amountCents == null || Math.abs(Number(cents) - amountCents) <= 1;
+  const near = (cents: number) => amountCents == null || amountMatches(amountCents, Number(cents));
   if (exact) {
     if (!near(exact.amount_cents)) return null;
     return { id: exact.id, merchantHash: exact.merchant_hash, amountCents: Number(exact.amount_cents), numRef: exact.num_ref };
@@ -97,16 +98,16 @@ export async function audit(merchant: string, action: string, detail: string) {
   }
 }
 
-export async function vaquitaPays(ids: string[]) {
+export async function vaquitaPays(merchant: string, ids: string[]) {
   const clean = [...new Set(ids.map((id) => String(id)).filter((id) => /^[\w-]{8,40}$/.test(id)))].slice(0, 20);
-  if (clean.length === 0) return [];
+  if (!/^[kd][a-f0-9]{32,64}$/.test(merchant) || clean.length === 0) return [];
   try {
     const sql = await getSql();
     const now = Date.now();
-    const marks = clean.map((_, i) => `$${i + 1}`).join(", ");
+    const marks = clean.map((_, i) => `$${i + 2}`).join(", ");
     const rows = await sql.query<{ vaquita_id: string; name: string; amount_cents: number; num_ref: string; concept: string }>(
-      `select vaquita_id, name, amount_cents, num_ref, concept from kodi_vaquita_pay where vaquita_id in (${marks}) and until_ms > $${clean.length + 1} limit 40`,
-      [...clean, now],
+      `select vaquita_id, name, amount_cents, num_ref, concept from kodi_vaquita_pay where merchant = $1 and vaquita_id in (${marks}) and until_ms > $${clean.length + 2} limit 40`,
+      [merchant, ...clean, now],
     );
     return rows.map((row) => ({ vaquitaId: row.vaquita_id, name: row.name, amountCents: Number(row.amount_cents), numRef: row.num_ref, concept: row.concept }));
   } catch {

@@ -154,7 +154,8 @@ export function KodiApp() {
     const who = params.get("quien") || "Alguien";
     const ref = params.get("ref") || "";
     const vaquita = params.get("vaquita") || "";
-    void verifyDemoCharge({ data: { amountCents: cents, concept, who, ref, vaquita, exp, sig } }).then((res) => {
+    const caja = params.get("caja") || "";
+    void verifyDemoCharge({ data: { amountCents: cents, concept, who, ref, vaquita, exp, sig, caja } }).then((res) => {
       if (res.ok) sessionStorage.setItem(seen, "1");
       setLinkNote(res.ok ? "Listo. Ya le avisamos a quien armó la vaquita. Este enlace no se puede usar otra vez." : "Ese enlace ya se usó o ya se venció.");
     });
@@ -520,7 +521,7 @@ export function KodiApp() {
                         void signDemoCharge({ data: { amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, who, ref, vaquita: v.id, exp: 0 } }).then((signed) => {
                           if (!signed.ok) return setError(signed.error);
                           useKodi.getState().addInvite(v.id, { name: who, phone, numRef: ref, amountCents: v.shareCents });
-                          const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&sig=${encodeURIComponent(signed.sig)}`;
+                          const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&caja=${encodeURIComponent(signed.caja)}&sig=${encodeURIComponent(signed.sig)}`;
                           window.open(waLink(phone, `Te toca ${money(v.shareCents)} de ${v.title}. Abre el cobro: ${link}`), "_blank", "noopener,noreferrer");
                         });
                       }}>Mandar el cobro por WhatsApp</button>

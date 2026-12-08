@@ -18,12 +18,13 @@ export async function claimLink(sig: string, untilMs: number): Promise<boolean> 
   return inserted.length > 0;
 }
 
-export async function noteVaquita(input: { vaquita: string; name: string; amountCents: number; numRef: string; concept: string }) {
-  const id = createHash("sha256").update(`${input.vaquita}|${input.numRef}`).digest("hex").slice(0, 40);
+export async function noteVaquita(input: { vaquita: string; merchant: string; name: string; amountCents: number; numRef: string; concept: string }) {
+  if (!/^[\w-]{8,40}$/.test(input.vaquita) || !/^[kd][a-f0-9]{32,64}$/.test(input.merchant)) return;
+  const id = createHash("sha256").update(`${input.merchant}|${input.vaquita}|${input.numRef}`).digest("hex").slice(0, 40);
   const until = Date.now() + 7 * 24 * 60 * 60 * 1000;
   const sql = await getSql();
   await sql`
-    insert into kodi_vaquita_pay (id, vaquita_id, name, amount_cents, num_ref, concept, until_ms)
-    values (${id}, ${input.vaquita}, ${input.name}, ${input.amountCents}, ${input.numRef}, ${input.concept}, ${until})
+    insert into kodi_vaquita_pay (id, vaquita_id, merchant, name, amount_cents, num_ref, concept, until_ms)
+    values (${id}, ${input.vaquita}, ${input.merchant}, ${input.name.slice(0, 40)}, ${input.amountCents}, ${input.numRef}, ${input.concept.slice(0, 40)}, ${until})
     on conflict (id) do nothing`;
 }

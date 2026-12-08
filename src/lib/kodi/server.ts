@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
-import { audit, merchantHash, ownedCharge, paymentsFor, recordCharge, roomFor, vaquitaPays } from "@/lib/kodi/inbox.server";
+import { audit, merchantHash, ownedCharge, paymentsFor, recordCharge, rememberPayment, roomFor, vaquitaPays } from "@/lib/kodi/inbox.server";
 import { allowDurable, clientBucket } from "@/lib/kodi/limit";
 import { claimNonce } from "@/lib/kodi/replay";
-import { readPeyKey, signDemoLink, verifyDemoLink, writePeyCookie, writeSealedPeyCookie } from "@/lib/kodi/session.server";
+import { amountMatches } from "@/lib/kodi/guard";
+import { cajaOf, clearPeySession, readPeyKey, signDemoLink, verifyDemoLink, writeSealedPeyCookie } from "@/lib/kodi/session.server";
 import { securePeyRequest } from "@/lib/kodi/tls";
 
 type QrInput = { amountCents: number; concept: string; numRef: string; expiration: number; forceDemo: boolean; nonce: string };
@@ -50,7 +51,7 @@ async function expectedAmount(merchant: string, qrId: string, numRef: string): P
 }
 
 function sameAmount(paid: number, expected: number): boolean {
-  return paid > 0 && Math.abs(paid - expected) <= 1;
+  return amountMatches(paid, expected) && paid > 0;
 }
 
 async function peyFetch(url: string, init: { method: string; headers: Record<string, string>; body?: string }): Promise<Response> {
@@ -95,7 +96,7 @@ export const savePeyKey = createServerFn({ method: "POST" })
 export const clearPeyKey = createServerFn({ method: "POST" })
   .validator(() => ({}))
   .handler(async () => {
-    writePeyCookie("", 0);
+    await clearPeySession();
     return { ok: true as const };
   });
 
@@ -111,7 +112,7 @@ export const signDemoCharge = createServerFn({ method: "POST" })
   });
 
 export const verifyDemoCharge = createServerFn({ method: "POST" })
-  .validator((input: { amountCents?: number; concept?: string; who?: string; ref?: string; vaquita?: string; exp?: number; sig?: string }) => input)
+  .validator((input: { amountCents?: number; concept?: string; who?: string; ref?: string; vaquita?: string; exp?: number; sig?: string; caja?: string }) => input)
   .handler(async ({ data }) => verifyDemoLink(data));
 
 export const vaquitaPaid = createServerFn({ method: "POST" })
@@ -119,7 +120,7 @@ export const vaquitaPaid = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     if (!(await allowDurable(clientBucket("vaquita"), 120, 10 * 60_000))) return { rows: [] as { vaquitaId: string; name: string; amountCents: number; numRef: string; concept: string }[] };
     const ids = (Array.isArray(data?.ids) ? data.ids : []).map((id) => String(id)).filter((id) => /^[\w-]{8,40}$/.test(id)).slice(0, 20);
-    return { rows: await vaquitaPays(ids) };
+    return { rows: await vaquitaPays(await cajaOf(), ids) };
   });
 
 export const createCodiQr = createServerFn({ method: "POST" })
@@ -225,9 +226,16 @@ export const syncCodiCharge = createServerFn({ method: "POST" })
       const events: PollResult["events"] = [];
       for (const row of body.items ?? []) {
         if (row.status !== "PAID" && typeof row.datePaid !== "number") continue;
-        const amountCents = Math.round(Number(row.amount ?? 0) * 100) || 0;
-        if (expected != null && !sameAmount(amountCents, expected)) continue;
-        events.push({ transactionId: String(row.id ?? qrId).slice(0, 80), qrId, amountCents, numRef });
+        const reported = Math.round(Number(row.amount ?? 0) * 100) || 0;
+        if (!amountMatches(reported, expected)) continue;
+        const amountCents = reported > 0 ? reported : expected;
+        const event = { transactionId: String(row.id ?? qrId).slice(0, 80), qrId, amountCents, numRef };
+        events.push(event);
+        try {
+          await rememberPayment({ ...event, merchantHash: merchant });
+        } catch {
+          /* el aviso igual le llega al puesto */
+        }
       }
       return { ok: true, status: events.length > 0 ? "paid" : "pending", events };
     } catch {

@@ -2,24 +2,40 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { getRequest, setCookie } from "@tanstack/react-start/server";
 import { getSql } from "@/lib/db";
 import { isWorkspacePreview } from "@/lib/env.server";
+import { merchantHash } from "@/lib/kodi/inbox.server";
+import { audit, claimLink, noteVaquita } from "@/lib/kodi/ledger";
 import { signCharge, verifyCharge, type ChargeLink } from "@/lib/kodi/link";
 
 const COOKIE = "nahualdi_pey";
+const SID = "nahualdi_sid";
 const g = globalThis as typeof globalThis & { __kodiLinkSecret?: string };
 
 function cookieOptions(maxAge: number) {
   return { httpOnly: true, secure: !isWorkspacePreview(), sameSite: "lax" as const, path: "/", maxAge };
 }
 
-function rawCookie(): string {
+function readNamed(name: string, max: number): string {
   try {
     const raw = getRequest().headers.get("cookie") ?? "";
-    const part = raw.split(";").map((item) => item.trim()).find((item) => item.startsWith(`${COOKIE}=`));
+    const part = raw.split(";").map((item) => item.trim()).find((item) => item.startsWith(`${name}=`));
     if (!part) return "";
-    return decodeURIComponent(part.slice(COOKIE.length + 1)).trim().slice(0, 600);
+    return decodeURIComponent(part.slice(name.length + 1)).trim().slice(0, max);
   } catch {
     return "";
   }
+}
+
+function rawCookie(): string {
+  return readNamed(COOKIE, 600);
+}
+
+function readSid(): string {
+  const sid = readNamed(SID, 80);
+  return /^[\w-]{20,80}$/.test(sid) ? sid : "";
+}
+
+function sidHash(sid: string): string {
+  return createHash("sha256").update(`sid:${sid}`).digest("hex");
 }
 
 function seal(secret: string, plain: string): string {
@@ -39,7 +55,7 @@ function open(secret: string, token: string): string {
   const decipher = createDecipheriv("aes-256-gcm", key, buf.subarray(0, 12));
   decipher.setAuthTag(buf.subarray(12, 28));
   const plain = Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString("utf8");
-  return plain.replace(/[\u0000-\u001F]/g, "").trim().slice(0, 200);
+  return plain.replace(/[\u0000-\u001F]/g, "").trim().slice(0, 220);
 }
 
 function uaTag(): string {
@@ -52,31 +68,115 @@ function uaTag(): string {
   }
 }
 
+function keyFromPlain(plain: string, tag: string): string {
+  let key = plain;
+  if (/^[a-f0-9]{16}\./.test(plain)) {
+    if (tag && plain.slice(0, 16) !== tag) return "";
+    key = plain.slice(17);
+  }
+  if (key.length < 12 || key.length > 200 || /[\s;,]/.test(key)) return "";
+  return key;
+}
+
+function cleanCaja(value: unknown): string {
+  const caja = String(value ?? "").trim();
+  return /^[kd][a-f0-9]{32,64}$/.test(caja) ? caja : "";
+}
+
+async function ensureSid(): Promise<string> {
+  const existing = readSid();
+  if (existing) return existing;
+  const sid = randomBytes(24).toString("base64url");
+  setCookie(SID, sid, cookieOptions(60 * 60 * 12));
+  return sid;
+}
+
 export function writePeyCookie(key: string, maxAge: number) {
   setCookie(COOKIE, key, cookieOptions(maxAge));
 }
 
+async function rememberSession(token: string, maxAge: number) {
+  const sid = await ensureSid();
+  const sql = await getSql();
+  const until = Date.now() + maxAge * 1000;
+  const hash = sidHash(sid);
+  const tag = uaTag();
+  await sql`insert into kodi_session (sid, sealed, ua_hash, until_ms) values (${hash}, ${token}, ${tag}, ${until})
+    on conflict (sid) do update set sealed = ${token}, ua_hash = ${tag}, until_ms = ${until}`;
+}
+
 export async function writeSealedPeyCookie(apiKey: string, maxAge: number) {
   const tag = uaTag();
-  writePeyCookie(seal(await linkSecret(), tag ? `${tag}.${apiKey}` : apiKey), maxAge);
+  const token = seal(await linkSecret(), tag ? `${tag}.${apiKey}` : apiKey);
+  try {
+    await rememberSession(token, maxAge);
+    writePeyCookie("", maxAge);
+  } catch {
+    writePeyCookie(token, maxAge);
+  }
+}
+
+async function readSessionKey(sid: string): Promise<string | "miss"> {
+  try {
+    const sql = await getSql();
+    const rows = await sql<{ sealed: string; ua_hash: string; until_ms: number }>`select sealed, ua_hash, until_ms from kodi_session where sid = ${sidHash(sid)}`;
+    const row = rows[0];
+    if (!row) return "miss";
+    if (Number(row.until_ms) < Date.now() || !row.sealed) return "";
+    const tag = uaTag();
+    if (row.ua_hash && tag && row.ua_hash !== tag) return "";
+    return keyFromPlain(open(await linkSecret(), row.sealed), tag);
+  } catch {
+    return "miss";
+  }
 }
 
 export async function readPeyKey(): Promise<string> {
+  const tag = uaTag();
+  const sid = readSid();
+  if (sid) {
+    const fromDb = await readSessionKey(sid);
+    if (fromDb !== "miss") return fromDb;
+  }
+  let secret = "";
+  try {
+    secret = await linkSecret();
+  } catch {
+    return "";
+  }
   const token = rawCookie();
   if (!token.startsWith("v1.")) return "";
   try {
-    const plain = open(await linkSecret(), token);
-    const tag = uaTag();
-    let key = plain;
-    if (/^[a-f0-9]{16}\./.test(plain)) {
-      if (tag && plain.slice(0, 16) !== tag) return "";
-      key = plain.slice(17);
+    const key = keyFromPlain(open(secret, token), tag);
+    if (key) {
+      try {
+        await rememberSession(token, 60 * 60 * 12);
+      } catch {
+        /* seguimos con la cookie */
+      }
     }
-    if (key.length < 12 || key.length > 200 || /[\s;,]/.test(key)) return "";
     return key;
   } catch {
     return "";
   }
+}
+
+export async function clearPeySession() {
+  writePeyCookie("", 0);
+  const sid = readSid();
+  if (!sid) return;
+  try {
+    const sql = await getSql();
+    await sql`update kodi_session set sealed = '' where sid = ${sidHash(sid)}`;
+  } catch {
+    /* la cookie ya se borró */
+  }
+}
+
+export async function cajaOf(key?: string): Promise<string> {
+  const live = key ?? (await readPeyKey());
+  if (live.length >= 12) return `k${merchantHash(live)}`;
+  return `d${sidHash(await ensureSid()).slice(0, 32)}`;
 }
 
 export async function linkSecret(): Promise<string> {
@@ -107,7 +207,13 @@ export async function signDemoLink(data: Partial<ChargeLink> | undefined): Promi
   const ref = String(data?.ref ?? "").replace(/\D/g, "").slice(0, 12);
   const vaquita = String(data?.vaquita ?? "").replace(/[^\w-]/g, "").slice(0, 40);
   if (typeof amountCents !== "number" || !Number.isInteger(amountCents) || amountCents < 1 || !concept || !who || !ref) return { ok: false, error: "No pude armar el enlace." };
-  const link: ChargeLink = { amountCents, concept, who, ref, vaquita, exp: Date.now() + 24 * 60 * 60 * 1000 };
+  let caja = "";
+  try {
+    caja = await cajaOf();
+  } catch {
+    return { ok: false, error: "No pude armar el enlace." };
+  }
+  const link: ChargeLink = { amountCents, concept, who, ref, vaquita, exp: Date.now() + 24 * 60 * 60 * 1000, caja };
   try {
     return { ok: true, ...link, sig: signCharge(await linkSecret(), link) };
   } catch {
@@ -118,7 +224,8 @@ export async function signDemoLink(data: Partial<ChargeLink> | undefined): Promi
 export async function verifyDemoLink(data: (Partial<ChargeLink> & { sig?: string }) | undefined): Promise<{ ok: boolean }> {
   const amountCents = data?.amountCents;
   const exp = data?.exp;
-  if (typeof amountCents !== "number" || typeof exp !== "number" || !Number.isInteger(amountCents) || !Number.isInteger(exp)) return { ok: false };
+  const caja = cleanCaja(data?.caja);
+  if (typeof amountCents !== "number" || typeof exp !== "number" || !Number.isInteger(amountCents) || !Number.isInteger(exp) || !caja) return { ok: false };
   const link: ChargeLink = {
     amountCents,
     concept: String(data?.concept ?? "").slice(0, 40),
@@ -126,19 +233,17 @@ export async function verifyDemoLink(data: (Partial<ChargeLink> & { sig?: string
     ref: String(data?.ref ?? "").replace(/\D/g, "").slice(0, 12),
     vaquita: String(data?.vaquita ?? "").replace(/[^\w-]/g, "").slice(0, 40),
     exp,
+    caja,
   };
   const sig = String(data?.sig ?? "");
   try {
     if (!verifyCharge(await linkSecret(), link, sig)) return { ok: false };
-    const hash = createHash("sha256").update(sig).digest("hex");
-    const sql = await getSql();
-    const inserted = await sql<{ sig_hash: string }>`insert into kodi_link_use (sig_hash, until_ms) values (${hash}, ${link.exp}) on conflict (sig_hash) do nothing returning sig_hash`;
-    if (inserted.length === 0) return { ok: false };
-    if (link.vaquita) {
-      const id = createHash("sha256").update(`${link.vaquita}|${link.ref}`).digest("hex").slice(0, 40);
-      const until = Date.now() + 7 * 24 * 60 * 60 * 1000;
-      await sql`insert into kodi_vaquita_pay (id, vaquita_id, name, amount_cents, num_ref, concept, until_ms) values (${id}, ${link.vaquita}, ${link.who}, ${link.amountCents}, ${link.ref}, ${link.concept}, ${until}) on conflict (id) do nothing`;
+    if (!(await claimLink(sig, link.exp))) {
+      await audit(caja, "link_replay", link.ref);
+      return { ok: false };
     }
+    if (link.vaquita) await noteVaquita({ vaquita: link.vaquita, merchant: caja, name: link.who, amountCents: link.amountCents, numRef: link.ref, concept: link.concept });
+    await audit(caja, "link_used", link.ref);
     return { ok: true };
   } catch {
     return { ok: false };
