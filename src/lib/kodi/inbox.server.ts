@@ -12,6 +12,7 @@ export async function rememberPayment(event: InboxEvent) {
   try {
     const sql = await getSql();
     const until = Date.now() + 48 * 60 * 60 * 1000;
+    await sql`delete from kodi_payment where until_ms < ${Date.now()}`;
     await sql`insert into kodi_payment (transaction_id, qr_id, amount_cents, num_ref, until_ms) values (${event.transactionId}, ${event.qrId}, ${event.amountCents}, ${event.numRef}, ${until}) on conflict (transaction_id) do nothing`;
   } catch {
     /* la copia local alcanza */

@@ -6,6 +6,11 @@ const buckets = new Map<string, Bucket>();
 
 export function allow(key: string, max: number, windowMs: number): boolean {
   const now = Date.now();
+  if (buckets.size > 300) {
+    for (const [name, row] of buckets) {
+      if (row.reset <= now) buckets.delete(name);
+    }
+  }
   const row = buckets.get(key);
   if (!row || row.reset <= now) {
     buckets.set(key, { n: 1, reset: now + windowMs });

@@ -40,6 +40,7 @@
   height: 100%;
   object-fit: cover;
   transform-origin: 50% 62%;
+  backface-visibility: hidden;
 }
 .pet-thumb-img.is-water, .pet-portrait-img.is-water { animation: pet-rock 6.4s ease-in-out infinite; }
 .pet-thumb-img.is-fire, .pet-portrait-img.is-fire { animation: pet-rock 5.8s ease-in-out infinite; }
@@ -57,8 +58,8 @@
 }
 
 @keyframes pet-rock {
-  0%, 100% { transform: rotate(-1.4deg); }
-  50% { transform: rotate(1.4deg); }
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-1.4deg); }
+  50% { transform: translate3d(0, 0, 0) rotate(1.4deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {

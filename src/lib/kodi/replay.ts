@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { getSql } from "@/lib/db";
 
 type Seen = { id: string; until: number };
-const g = globalThis as typeof globalThis & { __kodiReplay?: Seen[] };
+const g = globalThis as typeof globalThis & { __kodiReplay?: Seen[]; __kodiSweep?: number };
 
 function memoryClaim(id: string, now: number): "new" | "replay" {
   const until = now + 24 * 60 * 60 * 1000;
@@ -33,6 +33,8 @@ export async function claimNonce(id: string): Promise<"new" | "replay"> {
       memoryRelease(id);
       return "replay";
     }
+    g.__kodiSweep = (g.__kodiSweep ?? 0) + 1;
+    if (g.__kodiSweep % 25 === 0) await sql`delete from kodi_nonce where until_ms < ${now}`;
   } catch {
     /* esta copia ya lo reservó */
   }
