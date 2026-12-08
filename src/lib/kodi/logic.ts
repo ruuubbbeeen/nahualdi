@@ -1,0 +1,105 @@
+export type Direction = "in" | "out";
+export type Source = "pey" | "demo" | "banco";
+
+export type Movement = {
+  id: string;
+  at: number;
+  direction: Direction;
+  amountCents: number;
+  concept: string;
+  counterparty: string;
+  source: Source;
+  numRef: string;
+  courier: string;
+  qrId: string | null;
+  vaquitaId: string | null;
+};
+
+export type Contribution = { id: string; name: string; amountCents: number; source: Source; numRef: string };
+export type Invite = { id: string; name: string; phone: string; numRef: string; amountCents: number };
+export type Vaquita = {
+  id: string;
+  title: string;
+  goalCents: number;
+  shareCents: number;
+  contributions: Contribution[];
+  invites: Invite[];
+  celebrated: boolean;
+};
+
+export type ChatMsg = { id: string; role: "kodi" | "user"; text: string };
+
+export const INTRO_LINE = "Elige a tu compañero. Cada cobro lo recibe él, y te dice qué pasó.";
+
+export function money(cents: number): string {
+  return new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(cents / 100);
+}
+
+export function pesosToCents(raw: string): number | null {
+  const n = Number(String(raw).replace(",", ".").replace(/[^\d.]/g, ""));
+  if (!Number.isFinite(n) || n <= 0 || n > 100_000) return null;
+  return Math.round(n * 100);
+}
+
+export function makeRef(): string {
+  return String(Math.floor(1000000 + Math.random() * 9000000));
+}
+
+export function whenLabel(at: number): string {
+  return new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(at);
+}
+
+export function sourceLabel(source: Source): string {
+  if (source === "pey") return "CoDi";
+  if (source === "banco") return "Lo anotaste";
+  return "Prueba";
+}
+
+export function courierName(direction: Direction, seed: string): string {
+  const names = direction === "in" ? ["Tato", "Luma", "Nube", "Cente"] : ["Tato", "Luma", "Nube", "Cente"];
+  let n = 0;
+  for (const ch of seed) n += ch.charCodeAt(0);
+  return names[n % names.length];
+}
+
+export function stageFor(xp: number): { name: string; progress: number } {
+  const steps = [
+    { name: "Huevo", min: 0 },
+    { name: "Cría", min: 40 },
+    { name: "Oficio", min: 120 },
+    { name: "Guardián", min: 280 },
+    { name: "Nahual", min: 520 },
+  ];
+  let current = steps[0];
+  let next = steps[1];
+  for (let i = 0; i < steps.length; i++) {
+    if (xp >= steps[i].min) {
+      current = steps[i];
+      next = steps[i + 1];
+    }
+  }
+  if (!next) return { name: current.name, progress: 1 };
+  const span = next.min - current.min;
+  return { name: current.name, progress: Math.min(1, (xp - current.min) / span) };
+}
+
+export function totals(rows: Movement[]): { inn: number; out: number } {
+  return rows.reduce(
+    (acc, row) => {
+      if (row.direction === "in") acc.inn += row.amountCents;
+      else acc.out += row.amountCents;
+      return acc;
+    },
+    { inn: 0, out: 0 },
+  );
+}
+
+export function waLink(phone: string, text: string): string {
+  const digits = phone.replace(/\D/g, "");
+  const to = digits.length === 10 ? `52${digits}` : digits;
+  return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
+}
+
+export function xpFor(cents: number): number {
+  return Math.max(8, Math.min(40, Math.round(Math.sqrt(cents / 100) * 4)));
+}

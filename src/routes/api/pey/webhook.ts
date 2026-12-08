@@ -1,0 +1,60 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { verifyWebhookHmac } from "@/lib/kodi/hmac";
+import { rememberPayment } from "@/lib/kodi/inbox.server";
+import { allow, clientBucket } from "@/lib/kodi/limit";
+import { claimNonce, releaseNonce } from "@/lib/kodi/replay";
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+}
+
+async function handlePost({ request }: { request: Request }): Promise<Response> {
+  if (process.env.VERCEL_ENV === "production") {
+    const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    if (proto !== "https") return json({ ok: false, error: "se requiere https" }, 400);
+  }
+  const raw = await request.text();
+  if (raw.length > 100_000) return json({ ok: false, error: "payload grande" }, 413);
+  const verdict = verifyWebhookHmac({
+    secret: process.env.PEY_WEBHOOK_SECRET,
+    id: request.headers.get("webhook-id") ?? "",
+    timestamp: request.headers.get("webhook-timestamp") ?? "",
+    signature: request.headers.get("webhook-signature") ?? "",
+    raw,
+  });
+  if (verdict === "missing") return json({ ok: false, error: "falta PEY_WEBHOOK_SECRET" }, 503);
+  if (verdict === "bad") return json({ ok: false, error: "firma inválida" }, 401);
+  if (!allow(clientBucket("webhook"), 120, 10 * 60_000)) return json({ ok: false, error: "demasiados avisos" }, 429);
+  const hookId = request.headers.get("webhook-id")?.trim() ?? "";
+  if ((await claimNonce(hookId)) === "replay") return json({ ok: true, duplicate: true });
+  let body: Record<string, unknown>;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object") return json({ ok: true, ignored: true });
+    body = parsed as Record<string, unknown>;
+  } catch {
+    await releaseNonce(hookId);
+    return json({ ok: false, error: "json inválido" }, 400);
+  }
+  const type = typeof body.type === "string" ? body.type : "";
+  const allowed = type === "codi.qr.payment_received" || type === "codi.pn.payment_received" || type === "payment_link.status_updated";
+  if (!allowed || (type === "payment_link.status_updated" && body.status !== "paid")) return json({ ok: true, ignored: true });
+  const transactionId = typeof body.transactionId === "string" ? body.transactionId.slice(0, 80) : "";
+  const amount = typeof body.amount === "number" ? body.amount : Number(body.amount);
+  const amountCents = Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : null;
+  if (!transactionId || amountCents == null) return json({ ok: true, ignored: true });
+  const qrRaw = body.codiQrId ?? body.qrId ?? "";
+  const qrId = typeof qrRaw === "string" && qrRaw ? qrRaw.slice(0, 80) : transactionId;
+  const numRef = String(body.numRef ?? "").replace(/\D/g, "").slice(0, 12);
+  try {
+    await rememberPayment({ transactionId, qrId, amountCents, numRef });
+  } catch {
+    await releaseNonce(hookId);
+    return json({ ok: false, error: "no se pudo guardar" }, 500);
+  }
+  return json({ ok: true });
+}
+
+export const Route = createFileRoute("/api/pey/webhook")({
+  server: { handlers: { POST: handlePost } },
+});
