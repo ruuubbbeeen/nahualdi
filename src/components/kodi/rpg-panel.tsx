@@ -1,6 +1,6 @@
 import { stageFor } from "@/lib/kodi/logic";
 import { petById, typeLabel } from "@/lib/kodi/pets";
-import { SKILLS, nextEncounter, xpLevel, titleFor, type BattleReport, type SkillId } from "@/lib/kodi/rpg";
+import { movesFor, nextEncounter, xpLevel, titleFor, type BattleReport, type SkillId } from "@/lib/kodi/rpg";
 import { useKodi } from "@/lib/kodi/store";
 
 const skillBtn = "flex h-full w-full flex-col items-start rounded-2xl border border-line px-4 py-3 text-left";
@@ -12,49 +12,45 @@ export function RpgPanel() {
   const strategy = useKodi((s) => s.strategy);
   const species = useKodi((s) => s.species);
   const pet = petById(species);
+  const skills = movesFor(pet.type);
+  const [first, second, third] = skills;
   const foe = nextEncounter(xp, wins + losses);
   return (
     <div className="grid gap-4">
       <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1fr)_16rem]">
         <div>
           <h2 className="font-display text-2xl">Batalla</h2>
-          <p className="text-sm text-muted">Tu mascota combate sola cuando cae un pago, desde el primero. Elige solo la estrategia. Si gana, te deja un consejo para cuidar el dinero.</p>
+          <p className="text-sm text-muted">Cuando cae un pago, {pet.name} combate solo. Tú nada más eliges el ataque. Si gana, te deja un consejo para cuidar el dinero.</p>
           <p className="mt-3 text-sm">
-            <span className="text-muted">Título · </span>
             {titleFor(wins, pet.id)}
-            <span className="text-muted"> · {wins} {wins === 1 ? "victoria" : "victorias"}, {losses} {losses === 1 ? "retiro" : "retiros"} · nivel {xpLevel(xp)} · {stageFor(xp).name}</span>
+            <span className="text-muted"> · nivel {xpLevel(xp)} · {stageFor(xp).name} · {wins} {wins === 1 ? "victoria" : "victorias"} · {losses} {losses === 1 ? "derrota" : "derrotas"}</span>
           </p>
         </div>
         <div className="flex w-full items-center gap-3 rounded-2xl border border-line bg-bg p-3">
           <img src={foe.photo} alt="" width={56} height={56} decoding="async" className="size-[3.5rem] rounded-xl object-cover" />
           <div>
             <p className="font-semibold">{foe.name} · {typeLabel(foe.type)}</p>
-            <p className="text-sm text-muted">{foe.boss ? `Jefe · potencia ${foe.power}` : `Potencia ${foe.power} de 96`}</p>
+            <p className="text-sm text-muted">{foe.boss ? `Jefe · fuerza ${foe.power}` : `Fuerza ${foe.power}`}</p>
           </div>
         </div>
       </div>
       <div className="grid gap-2">
-        <h3 className="font-semibold">Tus habilidades · {pet.name}</h3>
-        <div className="grid gap-2 sm:grid-cols-2">
-        {SKILLS.map((skill) => {
-          const open = xp >= skill.minXp;
-          return (
+        <h3 className="font-semibold">Ataques · {pet.name}</h3>
+        <p className="text-sm text-muted">Escoge uno. El rival saca el suyo al azar. {first.name} vence a {second.name}, {second.name} a {third.name} y {third.name} a {first.name}.</p>
+        <div className="grid grid-cols-3 gap-2">
+        {skills.map((skill) => (
             <button
               key={skill.id}
               type="button"
               role="radio"
               aria-checked={strategy === skill.id}
-              disabled={!open}
               className={skillBtn + (strategy === skill.id ? " border-gold" : "")}
               onClick={() => useKodi.getState().setStrategy(skill.id as SkillId)}
             >
-              <span className="text-left">
-                <span className="block font-semibold">{skill.name}{strategy === skill.id ? " · en uso" : ""}{open ? "" : ` · desde ${stageFor(skill.minXp).name}`}</span>
-                <span className="text-sm text-muted">{skill.blurb}</span>
-              </span>
+              <span className="block text-left font-semibold">{skill.name}{strategy === skill.id ? " · en uso" : ""}</span>
+              <span className="text-sm text-muted">{skill.blurb}</span>
             </button>
-          );
-        })}
+        ))}
         </div>
       </div>
     </div>

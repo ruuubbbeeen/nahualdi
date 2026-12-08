@@ -456,7 +456,7 @@ export function KodiApp() {
           Demo
         </button>
         <p className="text-xs text-muted">Equipo dunfunk.</p>
-        <button type="button" className={ghost + " justify-self-center"} onClick={() => setGrc(true)}>Privacidad y GRC</button>
+        <button type="button" className={ghost + " justify-self-center"} onClick={() => setGrc(true)}>Privacidad y cumplimiento</button>
         {grc && <GrcNotice onClose={() => setGrc(false)} />}
       </main>
     );
@@ -813,7 +813,7 @@ export function KodiApp() {
       }}>
         Volver al inicio
       </button>
-      <button type="button" className={ghost} onClick={() => setGrc(true)}>Privacidad y GRC</button>
+      <button type="button" className={ghost} onClick={() => setGrc(true)}>Privacidad y cumplimiento</button>
       </div>
       {grc && <GrcNotice onClose={() => setGrc(false)} />}
       {picked && <article id="nahualdi-ticket" className="nahualdi-ticket" dangerouslySetInnerHTML={{ __html: receiptHtml({
@@ -889,11 +889,11 @@ function receiptHtml(row: { direction: Direction; amount: string; concept: strin
 
 function GrcNotice({ onClose }: { onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Privacidad y GRC">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Privacidad y cumplimiento">
       <div className="grid max-h-[80vh] w-full max-w-[28rem] gap-3 overflow-auto rounded-3xl border border-line bg-surface p-4 text-sm">
-        <h2 className="font-display text-2xl">Privacidad y GRC</h2>
+        <h2 className="font-display text-2xl">Privacidad y cumplimiento</h2>
         <p className="text-muted">Aviso de privacidad y controles del puesto. Equipo dunfunk.</p>
-        <p><span className="font-semibold">Responsable. </span>Equipo dunfunk. Si quieres ejercer un derecho o tienes una duda, escribe a <a className="font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>. Nahualdi no es un banco y no guarda el dinero.</p>
+        <p><span className="font-semibold">Responsable. </span>Equipo dunfunk. Puedes ejercer tus derechos ARCO: acceso, rectificación, cancelación y oposición. Escríbenos a <a className="font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>. Nahualdi no es un banco y no guarda el dinero.</p>
         <p><span className="font-semibold">Qué datos usamos. </span>El nombre de quien paga, el celular si tú lo escribes, el concepto, el monto y la referencia. La llave de Pey se cifra y no se queda en esta página.</p>
         <p><span className="font-semibold">Qué no pedimos. </span>CLABE, número de tarjeta, NIP, contraseña del banco ni datos de salud.</p>
         <p><span className="font-semibold">Para qué. </span>Armar el cobro con CoDi, avisar el pago, llevar la vaquita y mostrar el ticket en este dispositivo.</p>

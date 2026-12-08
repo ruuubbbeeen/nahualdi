@@ -1,15 +1,31 @@
 import { beats, petById, type SpeciesId, type TypeId } from "@/lib/kodi/pets";
 
-export type SkillId = "coletazo" | "escama" | "mensajero" | "aclarar";
+export type SkillId = "coletazo" | "escama" | "mensajero";
 
 export type Skill = { id: SkillId; name: string; minXp: number; blurb: string };
 
-export const SKILLS: Skill[] = [
-  { id: "coletazo", name: "Coletazo", minXp: 0, blurb: "Pegas de frente. También te pueden pegar fuerte." },
-  { id: "escama", name: "Escama", minXp: 0, blurb: "Te cubres un turno y pegas al siguiente. Dura más." },
-  { id: "mensajero", name: "Mensajero", minXp: 120, blurb: "Llega un golpe extra, sin salirte del combate." },
-  { id: "aclarar", name: "Aclarar", minXp: 280, blurb: "Explicas el pago. A veces el otro se queda callado." },
-];
+const MOVE_NAMES: Record<TypeId, [string, string, string]> = {
+  water: ["Chapoteón", "Remolino", "Branquia"],
+  fire: ["Chispazo", "Brasa", "Mazorca"],
+  plant: ["Enredadera", "Espina", "Raíz"],
+};
+
+export function movesFor(type: TypeId): Skill[] {
+  const [a, b, c] = MOVE_NAMES[type];
+  return [
+    { id: "coletazo", name: a, minXp: 0, blurb: `Vence a ${b}.` },
+    { id: "escama", name: b, minXp: 0, blurb: `Vence a ${c}.` },
+    { id: "mensajero", name: c, minXp: 0, blurb: `Vence a ${a}.` },
+  ];
+}
+
+export const SKILLS: Skill[] = movesFor("water");
+
+function gesture(yours: SkillId, theirs: SkillId): number {
+  if (yours === theirs) return 0;
+  if ((yours === "coletazo" && theirs === "escama") || (yours === "escama" && theirs === "mensajero") || (yours === "mensajero" && theirs === "coletazo")) return 1;
+  return -1;
+}
 
 export type BattleReport = {
   id: string;
@@ -128,20 +144,23 @@ export function autoBattle(input: {
   const you = petById(input.species);
   const level = xpLevel(input.xp);
   const edge = beats(you.type, input.foeType);
-  const skill = SKILLS.find((item) => item.id === input.strategy) ?? SKILLS[0];
-  const skillBonus = input.xp >= skill.minXp ? (skill.id === "aclarar" ? 16 : skill.id === "mensajero" ? 12 : skill.id === "escama" ? 8 : 4) : 0;
-  const youPower = Math.min(96, 8 + level * 2) + edge * 18 + skillBonus;
-  const them = input.foePower + (input.boss ? 8 : 0);
+  const yours = movesFor(you.type);
+  const skill = yours.find((item) => item.id === input.strategy) ?? yours[0];
+  const foeMoves = movesFor(input.foeType);
+  const foeSkill = foeMoves[Math.floor(roll(input.amountCents * 3 + input.wins * 11 + 7) * 3) % 3];
+  const hand = gesture(skill.id, foeSkill.id);
+  const youPower = 14 + level * 3 + edge * 8 + hand * 14;
+  const them = input.foePower + (input.boss ? 10 : 0);
   const margin = youPower - them;
-  const chance = margin >= 28 ? 0.86 : margin >= 16 ? 0.74 : margin >= 6 ? 0.64 : margin >= -6 ? 0.5 : margin >= -16 ? 0.34 : margin >= -28 ? 0.22 : 0.14;
-  const luck = roll(input.amountCents + input.wins * 17 + input.foePower);
+  const chance = margin >= 18 ? 0.78 : margin >= 8 ? 0.68 : margin >= 0 ? 0.58 : margin >= -10 ? 0.4 : margin >= -18 ? 0.28 : 0.18;
+  const luck = roll(input.amountCents + input.wins * 17 + input.foePower + 1);
   const win = luck < chance;
   const kodiMax = 40 + level * 4;
   const foeMax = 36 + Math.round(input.foePower * 0.7);
   const kodiHp = win ? Math.max(8, Math.round(kodiMax * (0.35 + roll(input.amountCents + 3) * 0.4))) : 0;
   const foeHp = win ? 0 : Math.max(6, Math.round(foeMax * 0.3));
   const tip = TIPS[(input.wins + level + (win ? 0 : 2)) % TIPS.length];
-  const reason = edge > 0 ? "Tu tipo pega más." : edge < 0 ? "Su tipo te tapa." : margin >= 8 ? "Llegas con más nivel." : margin <= -8 ? "Te gana en nivel." : "Va parejo.";
+  const reason = hand > 0 ? `${skill.name} le gana a ${foeSkill.name}.` : hand < 0 ? `${foeSkill.name} le gana a ${skill.name}.` : `Empate: los dos usaron ${skill.name}.`;
   const line = win
     ? `${input.petName} cierra el combate. ${reason}`
     : `${input.foeName} se queda el último golpe. ${reason}`;

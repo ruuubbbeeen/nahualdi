@@ -119,7 +119,7 @@ function sanitize(raw: Partial<Data> | null): Partial<Data> {
     : [];
   const vaquitas = Array.isArray(raw.vaquitas) ? raw.vaquitas.filter((row) => row && typeof row.id === "string" && Array.isArray(row.contributions)).slice(0, 20) : [];
   const chat = Array.isArray(raw.chat) ? raw.chat.filter((row) => row && typeof row.text === "string").slice(0, 30) : [];
-  const strategy: SkillId = raw.strategy === "escama" || raw.strategy === "mensajero" || raw.strategy === "aclarar" ? raw.strategy : "coletazo";
+  const strategy: SkillId = raw.strategy === "escama" || raw.strategy === "mensajero" ? raw.strategy : "coletazo";
   const xp = typeof raw.xp === "number" && Number.isFinite(raw.xp) && raw.xp >= 0 ? Math.min(Math.floor(raw.xp), 1_000_000) : 0;
   return { ...raw, species, movements, vaquitas, envios, cancelled, chat, strategy, xp };
 }
@@ -236,8 +236,7 @@ export const useKodi = create<Data & Actions>()(
         return true;
       },
       setStrategy: (id) => {
-        const skill = SKILLS.find((item) => item.id === id);
-        if (!skill || get().xp < skill.minXp) return;
+        if (!SKILLS.some((item) => item.id === id)) return;
         set({ strategy: id });
       },
       wipePayments: () => set({ movements: [], lastBattle: null }),
