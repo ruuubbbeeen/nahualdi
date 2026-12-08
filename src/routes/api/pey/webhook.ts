@@ -3,6 +3,7 @@ import { verifyWebhookHmac } from "@/lib/kodi/hmac";
 import { findCharge, rememberPayment, audit } from "@/lib/kodi/inbox.server";
 import { allowDurable, clientBucket, ipFrom } from "@/lib/kodi/limit";
 import { claimNonce, releaseNonce } from "@/lib/kodi/replay";
+import { readWebhookSecret } from "@/lib/kodi/session.server";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -17,7 +18,7 @@ async function handlePost({ request }: { request: Request }): Promise<Response> 
   if (raw.length > 100_000) return json({ ok: false, error: "payload grande" }, 413);
   if (!(await allowDurable(clientBucket("webhook-ip"), 300, 10 * 60_000))) return json({ ok: false, error: "demasiados avisos" }, 429);
   const verdict = verifyWebhookHmac({
-    secret: process.env.PEY_WEBHOOK_SECRET,
+    secret: process.env.PEY_WEBHOOK_SECRET?.trim() || (await readWebhookSecret()),
     id: request.headers.get("webhook-id") ?? "",
     timestamp: request.headers.get("webhook-timestamp") ?? "",
     signature: request.headers.get("webhook-signature") ?? "",

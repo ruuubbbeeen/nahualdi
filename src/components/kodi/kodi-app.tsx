@@ -4,7 +4,7 @@ import { BattlePlay, RpgPanel } from "@/components/kodi/rpg-panel";
 import { TOPICS } from "@/lib/kodi/faq";
 import { chargeNote, inviteSettled, makeRef, money, pesosToCents, sourceLabel, stageFor, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
 import { PETS, petById, type SpeciesId, type TypeId } from "@/lib/kodi/pets";
-import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
+import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, savePeyWebhook, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge, webhookStatus } from "@/lib/kodi/server";
 import { type BattleReport } from "@/lib/kodi/rpg";
 import { readPendingCharges, readSessionDemo, useKodi, writePendingCharges, writeSessionDemo, type ReceiveInput } from "@/lib/kodi/store";
 
@@ -83,6 +83,11 @@ export function KodiApp() {
   const [calm, setCalm] = useState(false);
   const [grc, setGrc] = useState(false);
   const [resetAsk, setResetAsk] = useState(false);
+  const [hookUrl, setHookUrl] = useState("");
+  const [hookReady, setHookReady] = useState(false);
+  const [hookLocked, setHookLocked] = useState(false);
+  const [hookDraft, setHookDraft] = useState("");
+  const [hookNote, setHookNote] = useState<string | null>(null);
   const [vaquitaFocus, setVaquitaFocus] = useState<string | null>(null);
   const vaquitaOpen = useRef(false);
   const heldBattle = useRef<BattleReport | null>(null);
@@ -132,6 +137,15 @@ export function KodiApp() {
       window.clearTimeout(giveUp);
     };
   }, []);
+
+  useEffect(() => {
+    if (!sessionLive && !asDemo) return;
+    void webhookStatus({ data: {} }).then((row) => {
+      setHookUrl(row.url);
+      setHookReady(row.ready);
+      setHookLocked(row.locked);
+    }).catch(() => {});
+  }, [sessionLive, asDemo]);
 
   useEffect(() => {
     const sync = () => {
@@ -421,20 +435,20 @@ export function KodiApp() {
   const home = (!created || (!sessionLive && !asDemo));
   if (home) {
     return (
-      <main className="mx-auto grid max-w-lg gap-3 px-4 py-4">
-        <h1 className="font-display text-4xl">Bienvenido a <span className="text-gold">Nahualdi</span></h1>
+      <main className="mx-auto grid max-w-lg gap-2 px-4 py-3">
+        <h1 className="font-display text-3xl">Bienvenido a <span className="text-gold">Nahualdi</span></h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
-        <p className="text-justify text-sm text-muted">Elige a tu compañero. Se queda contigo y, cada vez que entre un pago, él lo recibe.</p>
-        <ul className="grid gap-2">
+        <p className="text-justify text-sm leading-5 text-muted">Elige a tu compañero. Se queda contigo y, cada vez que entre un pago, él lo recibe.</p>
+        <ul className="grid gap-1.5">
           {PETS.map((option) => (
             <li key={option.id}>
-              <button type="button" className={"grid w-full grid-cols-[3.75rem_1fr] items-center gap-3 rounded-2xl border p-2 text-left " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
-                <span className="pet-thumb" style={{ width: "3.75rem", height: "3.75rem" }}>
-                  <img src={option.photo} alt="" width={60} height={60} decoding="async" fetchPriority={draftId === option.id ? "high" : "low"} className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
+              <button type="button" className={"grid w-full grid-cols-[3.25rem_1fr] items-center gap-2 rounded-2xl border px-2 py-1.5 text-left " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
+                <span className="pet-thumb" style={{ width: "3.25rem", height: "3.25rem" }}>
+                  <img src={option.photo} alt="" width={52} height={52} decoding="async" fetchPriority={draftId === option.id ? "high" : "low"} className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
                 </span>
                 <span className="min-w-0">
-                  <span className="block font-semibold">{option.name}</span>
-                  <span className="line-clamp-3 text-justify text-sm leading-5 text-muted">{option.blurb}</span>
+                  <span className="block text-sm font-semibold">{option.name}</span>
+                  <span className="line-clamp-2 text-justify text-xs leading-4 text-muted">{option.blurb}</span>
                 </span>
               </button>
             </li>
@@ -442,9 +456,9 @@ export function KodiApp() {
         </ul>
         <label className="text-sm">
           Llave de Pey
-          <input className={field} type="password" autoComplete="off" value={apiDraft} placeholder="Pégala aquí para poder cobrar" onChange={(e) => setApiDraft(e.target.value)} />
+          <input className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" type="password" autoComplete="off" value={apiDraft} placeholder="Pégala aquí para poder cobrar" onChange={(e) => setApiDraft(e.target.value)} />
         </label>
-        <div className="grid gap-1 text-justify text-sm text-muted">
+        <div className="grid gap-0.5 text-justify text-sm leading-5 text-muted">
           <p className="font-semibold text-fg">Cómo entrar</p>
           <p>1. Elige a tu ajolote. Ese se queda contigo y es quien recibe cada pago.</p>
           <p>2. Si ya tienes llave de Pey, pégala y toca Entrar. Así el QR cobra de verdad, desde el banco de quien paga. La llave no se queda en la página.</p>
@@ -489,7 +503,7 @@ export function KodiApp() {
           Demo
         </button>
         <p className="text-xs text-muted">Equipo dunfunk.</p>
-        <button type="button" className={ghost} onClick={() => setGrc(true)}>Privacidad y cumplimiento</button>
+        <button type="button" className={ghost + " min-h-9"} onClick={() => setGrc(true)}>Privacidad y cumplimiento</button>
         {grc && <GrcNotice onClose={() => setGrc(false)} />}
       </main>
     );
@@ -777,6 +791,34 @@ export function KodiApp() {
                 <p key={item.q} className="rounded-2xl bg-bg px-3 py-2 text-justify text-sm">{item.a}</p>
               ))}
               <div className="rounded-2xl border border-line bg-bg p-3 text-sm">
+                <p className="font-semibold">Aviso de Pey</p>
+                <p className="mt-1 text-justify text-muted">Pega esta dirección en el portal de Pey y activa los avisos de pago CoDi. El secreto se guarda cifrado en el servidor, no en esta página.</p>
+                <p className="mt-2 break-all font-semibold">{hookUrl || "La dirección aparece al publicar la app."}</p>
+                {hookUrl && <button type="button" className={ghost + " mt-2"} onClick={() => void navigator.clipboard.writeText(hookUrl).then(() => setHookNote("Dirección copiada.")).catch(() => setHookNote("No se pudo copiar. Selecciónala a mano."))}>Copiar dirección</button>}
+                {hookLocked && <p className="mt-2 text-gold">El secreto ya está en el servidor de publicación.</p>}
+                {!hookLocked && hookReady && <p className="mt-2 text-gold">El aviso ya está listo. Pey puede avisar cuando paguen.</p>}
+                {!hookLocked && sessionLive && (
+                  <form className="mt-2 grid gap-2" onSubmit={(e) => {
+                    e.preventDefault();
+                    setHookNote(null);
+                    void savePeyWebhook({ data: { secret: hookDraft.trim() } }).then((res) => {
+                      if (!res.ok) return setHookNote(res.error);
+                      setHookDraft("");
+                      setHookReady(true);
+                      setHookLocked(res.locked);
+                      setHookNote(res.locked ? "El secreto ya está en el servidor de publicación." : "Listo. Pey ya puede avisar cuando paguen.");
+                    }).catch(() => setHookNote("No se pudo guardar. Revisa tu conexión."));
+                  }}>
+                    <label className="text-sm">Secreto del aviso
+                      <input className={field} type="password" autoComplete="off" value={hookDraft} placeholder="whsec_…" onChange={(e) => setHookDraft(e.target.value)} />
+                    </label>
+                    <button className={primary} type="submit" disabled={hookDraft.trim().length < 16}>Guardar secreto</button>
+                  </form>
+                )}
+                {!sessionLive && <p className="mt-2 text-muted">Entra con la llave de Pey para guardar el secreto. Sin él, la app pregunta el estado y se entera igual.</p>}
+                {hookNote && <p className="mt-2 text-gold">{hookNote}</p>}
+              </div>
+              <div className="rounded-2xl border border-line bg-bg p-3 text-sm">
                 <p className="font-semibold">Equipo dunfunk</p>
                 <p className="mt-1 text-justify text-muted">Si te queda otra duda, escríbenos. Te leemos con calma.</p>
                 <a className="mt-2 inline-flex min-h-11 items-center font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>
@@ -786,32 +828,32 @@ export function KodiApp() {
         </div>
         {(tab === "cobrar" || tab === "vaquita") && (
         <div className="rounded-3xl border border-line bg-surface p-4">
-          <h2 className="font-display text-2xl">Tus pagos</h2>
-          <p className="text-justify text-sm text-muted">Toca un pago para ver quién fue, la referencia y el ticket. Desde ahí lo imprimes o lo mandas por WhatsApp.</p>
+          <h2 className="font-display text-2xl">Comprobantes de pago</h2>
+          <p className="text-justify text-sm text-muted">Aquí queda cada cobro, con calma. Toca uno y ves quién pagó, la referencia y el resultado. Si quieres, imprimes el comprobante o se lo mandas por WhatsApp.</p>
           {movements.length === 0 && <p className="mt-3 text-sm text-muted">Cuando alguien te pague, el cobro aparece aquí.</p>}
           <ul className="mt-3 grid gap-2">
             {movements.map((m) => (
-              <li key={m.id} className="pay-row">
-                <button type="button" className={"w-full rounded-2xl bg-bg px-3 py-2 text-left text-sm " + (picked?.id === m.id ? "ring-1 ring-gold" : "")} onClick={() => setPickedId(m.id)}>
+              <li key={m.id} className={"rounded-2xl bg-bg px-3 py-2 text-sm " + (picked?.id === m.id ? "ring-1 ring-gold" : "")}>
+                <button type="button" className="w-full text-left" onClick={() => setPickedId(m.id)}>
                   {m.direction === "in" ? "+" : "−"}{money(m.amountCents)} · {m.concept} · {m.counterparty}
                   <span className="mt-1 block text-muted">{sourceLabel(m.source)} · {whenLabel(m.at)}</span>
                 </button>
+                {picked?.id === m.id && (
+                  <div className="mt-2 grid gap-2 border-t border-line pt-2">
+                    <p className="font-semibold">{m.direction === "in" ? "Entró" : "Salió"} {money(m.amountCents)}</p>
+                    <p>{m.concept} · {m.counterparty}</p>
+                    <p>Ref {m.numRef}</p>
+                    {m.id === movements[0]?.id && lastBattle && <p>{lastBattle.result}</p>}
+                    <label className="text-sm">WhatsApp para el ticket<input className={field} inputMode="tel" value={waPhone} onChange={(e) => setWaPhone(e.target.value)} /></label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" className={ghost} onClick={() => { setPrinterHelp(true); sendToPrinter(); }}>Imprimir ticket</button>
+                      <button type="button" className={ghost} onClick={() => window.open(waLink(waPhone, `Nahualdi · ${m.concept} · ${money(m.amountCents)} · ref ${m.numRef} · ${sourceLabel(m.source)}`), "_blank", "noopener,noreferrer")}>Enviar ticket por WhatsApp</button>
+                    </div>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
-          {picked && (
-            <div className="mt-3 grid gap-2 rounded-2xl bg-bg p-3 text-sm">
-              <p className="font-semibold">{picked.direction === "in" ? "Entró" : "Salió"} {money(picked.amountCents)}</p>
-              <p>{picked.concept} · {picked.counterparty}</p>
-              <p>Ref {picked.numRef}</p>
-              {picked.id === movements[0]?.id && lastBattle && <p>{lastBattle.result}</p>}
-              <label className="text-sm">WhatsApp para el ticket<input className={field} inputMode="tel" value={waPhone} onChange={(e) => setWaPhone(e.target.value)} /></label>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" className={ghost} onClick={() => { setPrinterHelp(true); sendToPrinter(); }}>Imprimir ticket</button>
-                <button type="button" className={ghost} onClick={() => window.open(waLink(waPhone, `Nahualdi · ${picked.concept} · ${money(picked.amountCents)} · ref ${picked.numRef} · ${sourceLabel(picked.source)}`), "_blank", "noopener,noreferrer")}>Enviar ticket por WhatsApp</button>
-              </div>
-            </div>
-          )}
           {movements.length > 0 && <button type="button" className={ghost + " mt-3"} onClick={() => useKodi.getState().wipePayments()}>Borrar los pagos</button>}
         </div>
         )}
@@ -972,7 +1014,7 @@ function GrcNotice({ onClose }: { onClose: () => void }) {
         <p><span className="font-semibold">Para qué. </span>Armar el cobro con CoDi, avisar el pago, llevar la vaquita, el combate de la mascota y el ticket en este dispositivo.</p>
         <p><span className="font-semibold">A quién se los pasamos. </span>A Pey, solo para que CoDi haga el pago. A WhatsApp, solo si tú tocas enviar. No vendemos datos.</p>
         <p><span className="font-semibold">Tus derechos. </span>Puedes pedir acceso, rectificación, cancelación u oposición. Escríbenos al correo. En este dispositivo también puedes borrar los pagos o volver al inicio: eso limpia el demo.</p>
-        <p><span className="font-semibold">Cómo lo cuidamos. </span>La llave viaja en una cookie que la página no puede leer, cifrada y solo por HTTPS al publicar. El celular de la vaquita no se guarda. Del aviso enviado solo quedan los últimos 4 dígitos en este dispositivo, hasta que vuelves al inicio.</p>
+        <p><span className="font-semibold">Cómo lo cuidamos. </span>La llave viaja en una cookie que la página no puede leer, cifrada y solo por HTTPS al publicar. El celular de la vaquita no se guarda. Del aviso enviado solo quedan los últimos 4 dígitos en este dispositivo, hasta que vuelves al inicio. Si Pey avisa que ya pagaron, comprobamos la firma. Si ese aviso no está configurado, preguntamos el estado y nos enteramos igual.</p>
         <p><span className="font-semibold">Cuánto tiempo. </span>El ticket, la vaquita y el combate se quedan en este navegador hasta que los borras o vuelves al inicio. El cobro en el servidor se elimina cuando vence.</p>
         <p className="text-muted">Este aviso se da conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares, vigente desde el 21 de marzo de 2025. El pago con CoDi lo opera Banco de México a través de Pey. Nahualdi no capta dinero del público ni es una institución de fondos de pago electrónico.</p>
         </div>

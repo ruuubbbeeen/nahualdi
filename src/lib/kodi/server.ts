@@ -3,7 +3,7 @@ import { audit, merchantHash, ownedCharge, paymentsFor, pushIdsFor, recordCharge
 import { allowDurable, clientBucket } from "@/lib/kodi/limit";
 import { claimNonce } from "@/lib/kodi/replay";
 import { amountMatches } from "@/lib/kodi/guard";
-import { cajaOf, clearPeySession, readPeyKey, signDemoLink, verifyDemoLink, writeSealedPeyCookie } from "@/lib/kodi/session.server";
+import { cajaOf, clearPeySession, readPeyKey, readWebhookSecret, saveWebhookSecret, signDemoLink, verifyDemoLink, webhookOrigin, writeSealedPeyCookie } from "@/lib/kodi/session.server";
 import { paintQr } from "@/lib/kodi/qr-art";
 import { keepQrPng } from "@/lib/kodi/qr-share";
 import { securePeyRequest } from "@/lib/kodi/tls";
@@ -112,6 +112,30 @@ export const clearPeyKey = createServerFn({ method: "POST" })
 export const peySession = createServerFn({ method: "POST" })
   .validator(() => ({}))
   .handler(async () => ({ live: (await readPeyKey()).length >= 12 }));
+
+export const webhookStatus = createServerFn({ method: "POST" })
+  .validator(() => ({}))
+  .handler(async () => {
+    const origin = webhookOrigin();
+    const fromEnv = Boolean(process.env.PEY_WEBHOOK_SECRET?.trim());
+    const ready = fromEnv || (await readWebhookSecret()).length > 0;
+    return { url: origin ? `${origin}/api/pey/webhook` : "", ready, locked: fromEnv };
+  });
+
+export const savePeyWebhook = createServerFn({ method: "POST" })
+  .validator((input: { secret?: string }) => input)
+  .handler(async ({ data }) => {
+    if (process.env.PEY_WEBHOOK_SECRET?.trim()) return { ok: true as const, locked: true };
+    if ((await readPeyKey()).length < 12) return { ok: false as const, error: "Primero entra con la llave de Pey." };
+    if (!(await allowDurable(clientBucket("webhook-secret"), 8, 10 * 60_000))) return { ok: false as const, error: "Demasiados intentos. Espera un momento." };
+    try {
+      const ok = await saveWebhookSecret(String(data?.secret ?? ""));
+      if (!ok) return { ok: false as const, error: "Ese secreto no se ve completo. Debe empezar con whsec_." };
+      return { ok: true as const, locked: false };
+    } catch {
+      return { ok: false as const, error: "No se pudo guardar. Inténtalo otra vez." };
+    }
+  });
 
 export const signDemoCharge = createServerFn({ method: "POST" })
   .validator((input: { amountCents?: number; concept?: string; who?: string; ref?: string; vaquita?: string; exp?: number }) => input)

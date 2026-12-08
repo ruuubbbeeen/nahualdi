@@ -8,7 +8,7 @@ import { signCharge, verifyCharge, type ChargeLink } from "@/lib/kodi/link";
 
 const COOKIE = "nahualdi_pey";
 const SID = "nahualdi_sid";
-const g = globalThis as typeof globalThis & { __kodiLinkSecret?: string };
+const g = globalThis as typeof globalThis & { __kodiLinkSecret?: string; __kodiWebhook?: string };
 
 function cookieSecure(): boolean {
   return !isWorkspacePreview();
@@ -210,6 +210,54 @@ export async function linkSecret(): Promise<string> {
   const saved = again[0]?.secret || secret;
   g.__kodiLinkSecret = saved;
   return saved;
+}
+
+function webhookKeyOk(value: string): boolean {
+  const trimmed = value.trim();
+  const raw = trimmed.startsWith("whsec_") ? trimmed.slice(6) : trimmed;
+  if (!raw || trimmed.length > 200 || /[\s]/.test(trimmed)) return false;
+  const key = Buffer.from(raw, "base64");
+  return key.length >= 16;
+}
+
+export async function saveWebhookSecret(secret: string): Promise<boolean> {
+  const trimmed = secret.trim();
+  if (!webhookKeyOk(trimmed)) return false;
+  const sealed = seal(await linkSecret(), trimmed);
+  const sql = await getSql();
+  await sql`insert into kodi_webhook (id, sealed) values (1, ${sealed}) on conflict (id) do update set sealed = ${sealed}`;
+  g.__kodiWebhook = trimmed;
+  return true;
+}
+
+export async function readWebhookSecret(): Promise<string> {
+  const fromEnv = process.env.PEY_WEBHOOK_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  if (g.__kodiWebhook) return g.__kodiWebhook;
+  try {
+    const sql = await getSql();
+    const rows = await sql<{ sealed: string }>`select sealed from kodi_webhook where id = 1`;
+    const sealed = rows[0]?.sealed ?? "";
+    if (!sealed) return "";
+    const plain = open(await linkSecret(), sealed);
+    if (!webhookKeyOk(plain)) return "";
+    g.__kodiWebhook = plain;
+    return plain;
+  } catch {
+    return "";
+  }
+}
+
+export function webhookOrigin(): string {
+  try {
+    const headers = getRequest().headers;
+    const proto = headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+    const host = headers.get("x-forwarded-host")?.split(",")[0]?.trim() || headers.get("host") || "";
+    if (!host || /[\s/]/.test(host)) return "";
+    return `${proto}://${host}`;
+  } catch {
+    return "";
+  }
 }
 
 export async function signDemoLink(data: Partial<ChargeLink> | undefined): Promise<{ ok: true; sig: string } & ChargeLink | { ok: false; error: string }> {

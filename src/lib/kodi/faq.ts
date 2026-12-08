@@ -9,6 +9,7 @@ export const TOPICS: { q: string; a: string }[] = [
   { q: "¿Para qué sirven las monedas?", a: "Si tu mascota gana, el rival te deja 1, 2 o 3 monedas. Próximamente podrás cambiarlas por boletos de las rifas. Premiamos que cobres con la app y que tu mascota vaya creciendo." },
   { q: "¿Dónde veo mis pagos?", a: "En Cobrar y en Vaquita. Abre uno, mira la referencia y, si quieres, imprime el ticket o mándalo por WhatsApp." },
   { q: "¿Qué diferencia hay entre demo y la llave?", a: "Con tu llave de Pey el QR es un cobro CoDi de verdad. En Demo nadie paga: es para que lo pruebes sin miedo. Si vuelves al inicio, hay que elegir otra vez." },
+  { q: "¿Qué es el aviso de Pey?", a: "Cuando alguien paga, Pey le puede avisar solo a la app para que el ticket salga al momento. En Dudas está la dirección para pegar en el portal de Pey y el campo del secreto, el que empieza con whsec_. Se guarda cifrado en el servidor. Si todavía no está, no pasa nada: la app le pregunta a Pey si ya pagaron y se entera unos segundos después." },
   { q: "¿Puedo cambiar de mascota?", a: "La eliges al entrar y se queda contigo. Crece con cada pago y no se apaga si un rato no entra dinero." },
   { q: "¿Qué hago si el QR no se lee?", a: "Sube el brillo, acerca el celular y revisa que el monto sea el correcto. Si sigue igual, arma el QR otra vez. CoDi no te cobra comisión por el pago." },
 ];
