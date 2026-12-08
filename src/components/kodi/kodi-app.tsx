@@ -452,10 +452,10 @@ export function KodiApp() {
                 try {
                   const numRef = makeRef();
                   const qr = await createCodiQr({ data: { amountCents: cents, concept: conceptOut, numRef, expiration: 900, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
-                  const push = await sendCodiPush({ data: { amountCents: cents, concept: conceptOut, numRef, phone, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
                   if (!qr.ok) return setError(qr.error);
+                  setSent({ id: qr.id, qrDataUrl: qr.qrDataUrl, amountCents: cents, concept: conceptOut, who: whoOut, numRef, phone, mode: qr.mode });
+                  const push = await sendCodiPush({ data: { amountCents: cents, concept: conceptOut, numRef, phone, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
                   if (!push.ok) return setError(push.error);
-                  setSent({ id: qr.id, qrDataUrl: qr.qrDataUrl, amountCents: cents, concept: conceptOut, who: whoOut, numRef, phone, mode: push.mode });
                   if (push.mode === "live") setWatch({ qrId: qr.id, numRef, amountCents: cents, concept: conceptOut, counterparty: whoOut, vaquitaId: null });
                 } catch {
                   setError("Se cortó la red. Inténtalo otra vez.");
@@ -512,7 +512,7 @@ export function KodiApp() {
                     <input className={field} placeholder="Nombre" value={draft.name} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, name: e.target.value } })} />
                     <input className={field} placeholder="Celular" value={draft.phone} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, phone: e.target.value } })} />
                     <div className="mt-2 grid gap-2">
-                      <button type="button" className={ghost} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: draft.name || "Alguien", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el QR</button>
+                      <button type="button" className={ghost} disabled={busy} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: draft.name || "Alguien", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el QR</button>
                       <button type="button" className={ghost} onClick={() => {
                         const phone = draft.phone.replace(/\D/g, "").slice(-10);
                         const ref = makeRef();

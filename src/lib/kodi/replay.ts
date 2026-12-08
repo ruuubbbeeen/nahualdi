@@ -1,24 +1,34 @@
 import { createHash } from "node:crypto";
 import { getSql } from "@/lib/db";
 
-type Seen = { id: string; until: number };
-const g = globalThis as typeof globalThis & { __kodiReplay?: Seen[]; __kodiSweep?: number };
+type Seen = { until: number };
+const g = globalThis as typeof globalThis & { __kodiReplayMap?: Map<string, Seen>; __kodiSweep?: number };
+
+function replayMap(): Map<string, Seen> {
+  g.__kodiReplayMap ??= new Map();
+  return g.__kodiReplayMap;
+}
 
 function memoryClaim(id: string, now: number): "new" | "replay" {
-  const until = now + 24 * 60 * 60 * 1000;
-  const live = (g.__kodiReplay ?? []).filter((row) => row.until > now);
-  g.__kodiReplay = live;
-  if (!id || live.some((row) => row.id === id)) return "replay";
-  live.push({ id, until });
-  if (live.length > 2000) live.splice(0, live.length - 2000);
+  if (!id) return "replay";
+  const map = replayMap();
+  const hit = map.get(id);
+  if (hit && hit.until > now) return "replay";
+  if (map.size > 2000) {
+    for (const [key, row] of map) {
+      if (row.until <= now) map.delete(key);
+    }
+    if (map.size > 2000) {
+      const oldest = map.keys().next().value;
+      if (oldest) map.delete(oldest);
+    }
+  }
+  map.set(id, { until: now + 24 * 60 * 60 * 1000 });
   return "new";
 }
 
 function memoryRelease(id: string) {
-  const rows = g.__kodiReplay;
-  if (!rows) return;
-  const at = rows.findIndex((row) => row.id === id);
-  if (at >= 0) rows.splice(at, 1);
+  replayMap().delete(id);
 }
 
 export async function claimNonce(id: string): Promise<"new" | "replay"> {

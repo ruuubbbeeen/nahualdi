@@ -80,7 +80,12 @@ export async function roomFor(merchant: string, cents: number): Promise<boolean>
   try {
     const sql = await getSql();
     const since = Date.now() - 24 * 60 * 60 * 1000;
-    const rows = await sql<{ total: number }>`select coalesce(sum(amount_cents), 0) as total from kodi_charge where merchant_hash = ${merchant} and created_ms > ${since}`;
+    const rows = await sql<{ total: number }>`
+      select coalesce(sum(amt), 0) as total from (
+        select max(amount_cents) as amt from kodi_charge
+        where merchant_hash = ${merchant} and created_ms > ${since}
+        group by num_ref
+      ) same_ref`;
     return Number(rows[0]?.total ?? 0) + cents <= cap;
   } catch {
     return true;

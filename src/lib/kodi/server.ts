@@ -33,6 +33,18 @@ function validNonce(value: unknown): string | null {
 
 const expectedCache = new Map<string, { cents: number | null; at: number }>();
 
+function rememberExpected(key: string, cents: number | null, now: number) {
+  if (expectedCache.size >= 200) {
+    for (const [name, row] of expectedCache) if (now - row.at >= 15_000) expectedCache.delete(name);
+    while (expectedCache.size >= 200) {
+      const oldest = expectedCache.keys().next().value;
+      if (!oldest) break;
+      expectedCache.delete(oldest);
+    }
+  }
+  expectedCache.set(key, { cents, at: now });
+}
+
 async function expectedAmount(merchant: string, qrId: string, numRef: string): Promise<number | null> {
   const key = `${merchant}:${qrId}:${numRef}`;
   const now = Date.now();
@@ -40,10 +52,7 @@ async function expectedAmount(merchant: string, qrId: string, numRef: string): P
   if (hit && now - hit.at < 15_000) return hit.cents;
   try {
     const cents = (await ownedCharge(merchant, qrId, numRef))?.amountCents ?? null;
-    if (expectedCache.size > 200) {
-      for (const [name, row] of expectedCache) if (now - row.at >= 15_000) expectedCache.delete(name);
-    }
-    expectedCache.set(key, { cents, at: now });
+    rememberExpected(key, cents, now);
     return cents;
   } catch {
     return null;
@@ -69,9 +78,11 @@ async function peyFetch(url: string, init: { method: string; headers: Record<str
   throw last instanceof Error ? last : new Error("pey");
 }
 
+let qrDraw: Promise<{ toDataURL: (text: string, opts: object) => Promise<string> }> | null = null;
+
 async function drawQr(text: string, width = 280): Promise<string> {
-  const mod = await import("qrcode");
-  const QRCode = mod.default ?? mod;
+  qrDraw ??= import("qrcode").then((mod) => (mod.default ?? mod) as { toDataURL: (text: string, opts: object) => Promise<string> });
+  const QRCode = await qrDraw;
   return QRCode.toDataURL(text, { errorCorrectionLevel: "M", margin: 1, width, color: { dark: "#10211c", light: "#ffffff" } });
 }
 
