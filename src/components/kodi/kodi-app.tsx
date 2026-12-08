@@ -132,10 +132,14 @@ export function KodiApp() {
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setCalm(mq.matches);
+    const sync = () => setCalm(mq.matches || document.hidden);
     sync();
     mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      mq.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, []);
 
   useEffect(() => {
@@ -299,13 +303,33 @@ export function KodiApp() {
     }
   }
 
+  function sendToPrinter() {
+    const row = movements.find((m) => m.id === (pickedId ?? movements[0]?.id));
+    if (!row) return;
+    const html = receiptHtml({
+      direction: row.direction,
+      amount: money(row.amountCents),
+      concept: row.concept,
+      who: row.counterparty,
+      ref: row.numRef,
+      when: whenLabel(row.at),
+      how: sourceLabel(row.source),
+    });
+    const page = window.open("", "nahualdi-print", "popup,width=420,height=720");
+    if (page) {
+      page.document.write(`<!DOCTYPE html><html><head><title>Ticket Nahualdi</title><style>${TICKET_CSS}</style></head><body>${html}<script>addEventListener("load",()=>{print()})<\/script></body></html>`);
+      page.document.close();
+      return;
+    }
+    const ticket = document.getElementById("nahualdi-ticket");
+    if (ticket) ticket.innerHTML = html;
+    try { window.print(); } catch { /* la ventana de esta vista no deja imprimir */ }
+  }
+
   const home = (!created || (!sessionLive && !asDemo));
   if (home) {
     return (
       <main className="mx-auto grid max-w-lg gap-4 px-4 py-6">
-        {PETS.map((option) => (
-          <link key={option.photo} rel="preload" as="image" href={option.photo} />
-        ))}
         <h1 className="font-display text-4xl">Bienvenido a <span className="text-gold">Nahualdi</span></h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
         <p className="text-sm text-muted">Elige un ajolote. Se queda contigo y recibe cada cobro.</p>
@@ -314,7 +338,7 @@ export function KodiApp() {
             <li key={option.id}>
               <button type="button" className={"grid h-[6.75rem] w-full grid-cols-[4.5rem_1fr] items-center gap-3 rounded-2xl border p-2 text-left " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
                 <span className="pet-thumb">
-                  <img src={option.photo} alt="" width={72} height={72} decoding="async" className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
+                  <img src={option.photo} alt="" width={72} height={72} decoding="async" fetchPriority={draftId === option.id ? "high" : "low"} className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
                 </span>
                 <span className="min-w-0">
                   <span className="block font-semibold">{option.name}</span>
@@ -565,7 +589,7 @@ export function KodiApp() {
           {movements.length === 0 && <p className="mt-3 text-sm text-muted">Cuando entre o salga dinero, va a aparecer aquí.</p>}
           <ul className="mt-3 grid gap-2">
             {movements.map((m) => (
-              <li key={m.id}>
+              <li key={m.id} className="pay-row">
                 <button type="button" className={"w-full rounded-2xl bg-bg px-3 py-2 text-left text-sm " + (picked?.id === m.id ? "ring-1 ring-gold" : "")} onClick={() => setPickedId(m.id)}>
                   {m.direction === "in" ? "+" : "−"}{money(m.amountCents)} · {m.concept} · {m.counterparty}
                   <span className="mt-1 block text-muted">{sourceLabel(m.source)} · {whenLabel(m.at)}</span>
@@ -581,7 +605,7 @@ export function KodiApp() {
               {picked.id === movements[0]?.id && lastBattle && <p>{lastBattle.result}</p>}
               <label className="text-sm">WhatsApp para el ticket<input className={field} inputMode="tel" value={waPhone} onChange={(e) => setWaPhone(e.target.value)} /></label>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" className={ghost} onClick={() => setPrinterHelp(true)}>Imprimir ticket</button>
+                <button type="button" className={ghost} onClick={() => { setPrinterHelp(true); sendToPrinter(); }}>Imprimir ticket</button>
                 <button type="button" className={ghost} onClick={() => window.open(waLink(waPhone, `Nahualdi · ${picked.concept} · ${money(picked.amountCents)} · ref ${picked.numRef} · ${sourceLabel(picked.source)}`), "_blank", "noopener,noreferrer")}>Enviar ticket por WhatsApp</button>
               </div>
             </div>
@@ -617,6 +641,15 @@ export function KodiApp() {
       <button type="button" className={ghost} onClick={() => setGrc(true)}>Privacidad y GRC</button>
       </div>
       {grc && <GrcNotice onClose={() => setGrc(false)} />}
+      {picked && <article id="nahualdi-ticket" className="nahualdi-ticket" dangerouslySetInnerHTML={{ __html: receiptHtml({
+        direction: picked.direction,
+        amount: money(picked.amountCents),
+        concept: picked.concept,
+        who: picked.counterparty,
+        ref: picked.numRef,
+        when: whenLabel(picked.at),
+        how: sourceLabel(picked.source),
+      }) }} />}
       {battle && receipt && (
         <div className="fixed inset-0 z-40 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Resultado del combate">
           <div className="w-full max-w-[28rem] rounded-3xl border border-line bg-surface p-4">
@@ -624,21 +657,59 @@ export function KodiApp() {
           </div>
         </div>
       )}
-      {printerHelp && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true">
+      {printerHelp && picked && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Ticket">
           <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4">
-            <h2 className="font-display text-2xl">No se pudo conectar la impresora</h2>
+            <h2 className="font-display text-2xl">Ticket</h2>
+            <div className="ticket-sheet" dangerouslySetInnerHTML={{ __html: receiptHtml({
+              direction: picked.direction,
+              amount: money(picked.amountCents),
+              concept: picked.concept,
+              who: picked.counterparty,
+              ref: picked.numRef,
+              when: whenLabel(picked.at),
+              how: sourceLabel(picked.source),
+            }) }} />
+            <button type="button" className={primary} onClick={sendToPrinter}>Imprimir</button>
             <ol className="grid gap-1 text-sm text-muted">
-              <li>1. Prende la impresora y conéctala al mismo Wi-Fi.</li>
-              <li>2. En el navegador, permite la impresión.</li>
+              <li>1. Si no se abre la ventana, permite las ventanas emergentes.</li>
+              <li>2. Prende la impresora y conéctala al mismo Wi-Fi.</li>
               <li>3. Si no sale, manda el ticket por WhatsApp.</li>
             </ol>
-            <button type="button" className={primary} onClick={() => setPrinterHelp(false)}>Cerrar</button>
+            <button type="button" className={ghost} onClick={() => setPrinterHelp(false)}>Cerrar</button>
           </div>
         </div>
       )}
     </main>
   );
+}
+
+function esc(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => {
+    if (ch === "&") return "&" + "amp;";
+    if (ch === "<") return "&" + "lt;";
+    if (ch === ">") return "&" + "gt;";
+    if (ch === '"') return "&" + "quot;";
+    return "&" + "#39;";
+  });
+}
+
+const TICKET_CSS = `
+  body { margin: 0; background: #fff; }
+  .sheet { width: 72mm; margin: 0 auto; padding: 8mm 6mm 10mm; text-align: center; color: #1c1408; font-family: Georgia, "Times New Roman", serif; }
+  .brand { margin: 0; letter-spacing: .32em; font-size: 18px; font-family: sans-serif; font-weight: 700; }
+  .rule { border-top: 1px dashed #1c1408; margin: 4mm 0; }
+  .amount { margin: 0; font-size: 26px; font-weight: 700; }
+  .concept { margin: 1mm 0 0; font-size: 15px; }
+  .row { display: flex; justify-content: space-between; gap: 8px; margin: 1.5mm 0; font-family: sans-serif; font-size: 12px; text-align: left; }
+  .row span { color: #5c5144; }
+  .thanks { margin: 0; font-size: 13px; }
+  .team { margin: 2mm 0 0; letter-spacing: .18em; font-size: 10px; font-family: sans-serif; }
+`;
+
+function receiptHtml(row: { direction: Direction; amount: string; concept: string; who: string; ref: string; when: string; how: string }): string {
+  const way = row.direction === "in" ? "Entró" : "Salió";
+  return `<div class="sheet"><p class="brand">NAHUALDI</p><div class="rule"></div><p class="amount">${way} ${esc(row.amount)}</p><p class="concept">${esc(row.concept)}</p><div class="rule"></div><p class="row"><span>Quién</span><b>${esc(row.who)}</b></p><p class="row"><span>Referencia</span><b>${esc(row.ref)}</b></p><p class="row"><span>Cuándo</span><b>${esc(row.when)}</b></p><p class="row"><span>Origen</span><b>${esc(row.how)}</b></p><div class="rule"></div><p class="thanks">Este cobro ya quedó registrado. Gracias.</p><p class="team">EQUIPO DUNFUNK</p></div>`;
 }
 
 function GrcNotice({ onClose }: { onClose: () => void }) {
