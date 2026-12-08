@@ -310,13 +310,13 @@ export function KodiApp() {
         <ul className="grid gap-2">
           {PETS.map((option) => (
             <li key={option.id}>
-              <button type="button" className={"flex w-full items-center gap-3 rounded-2xl border p-2 text-left " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
+              <button type="button" className={"grid h-[6.75rem] w-full grid-cols-[4.5rem_1fr] items-center gap-3 rounded-2xl border p-2 text-left " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
                 <span className="pet-thumb">
                   <img src={option.photo} alt="" width={72} height={72} decoding="async" className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
                 </span>
-                <span>
+                <span className="min-w-0">
                   <span className="block font-semibold">{option.name}</span>
-                  <span className="text-sm text-muted">{option.blurb}</span>
+                  <span className="line-clamp-4 text-sm leading-5 text-muted">{option.blurb}</span>
                 </span>
               </button>
             </li>
