@@ -62,6 +62,25 @@
   50% { transform: translate3d(0, 0, 0) rotate(1.4deg); }
 }
 
+.nahualdi-ticket { display: none; }
+.ticket-sheet { border-radius: 1rem; background: #f6f1e4; color: #1c1408; }
+.ticket-sheet .sheet { padding: 1rem 1rem 1.15rem; text-align: center; }
+.ticket-sheet .brand { margin: 0; letter-spacing: .32em; font-size: 1rem; font-weight: 700; }
+.ticket-sheet .rule { border-top: 1px dashed #1c1408; margin: .7rem 0; }
+.ticket-sheet .amount { margin: 0; font-size: 1.45rem; font-weight: 700; }
+.ticket-sheet .concept { margin: .15rem 0 0; }
+.ticket-sheet .row { display: flex; justify-content: space-between; gap: .5rem; margin: .25rem 0; font-size: .8rem; }
+.ticket-sheet .row span { color: #5c5144; }
+.ticket-sheet .thanks { margin: .45rem 0 0; font-size: .8rem; }
+.ticket-sheet .team { margin: .45rem 0 0; letter-spacing: .18em; font-size: 10px; }
+
+@media print {
+  body * { display: none !important; }
+  .nahualdi-ticket, .nahualdi-ticket .sheet { display: block !important; visibility: visible !important; }
+  .nahualdi-ticket { position: absolute; left: 0; top: 0; width: 72mm; color: #111; background: #fff; }
+  .nahualdi-ticket .row { display: flex !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pet-thumb-img, .pet-portrait-img { animation: none; }
 }

@@ -129,19 +129,22 @@ export function autoBattle(input: {
   const level = xpLevel(input.xp);
   const edge = beats(you.type, input.foeType);
   const skill = SKILLS.find((item) => item.id === input.strategy) ?? SKILLS[0];
-  const skillBoost = input.xp >= skill.minXp ? (skill.id === "escama" ? 0.06 : skill.id === "aclarar" ? 0.08 : 0.04) : 0;
-  const levelEdge = Math.max(-0.12, Math.min(0.12, (level - input.foePower / 8) * 0.015));
-  const chance = 0.48 + edge * 0.14 + skillBoost + levelEdge - (input.boss ? 0.06 : 0);
+  const skillBonus = input.xp >= skill.minXp ? (skill.id === "aclarar" ? 16 : skill.id === "mensajero" ? 12 : skill.id === "escama" ? 8 : 4) : 0;
+  const youPower = Math.min(96, 8 + level * 2) + edge * 18 + skillBonus;
+  const them = input.foePower + (input.boss ? 8 : 0);
+  const margin = youPower - them;
+  const chance = margin >= 28 ? 0.86 : margin >= 16 ? 0.74 : margin >= 6 ? 0.64 : margin >= -6 ? 0.5 : margin >= -16 ? 0.34 : margin >= -28 ? 0.22 : 0.14;
   const luck = roll(input.amountCents + input.wins * 17 + input.foePower);
-  const win = luck < Math.max(0.22, Math.min(0.78, chance));
+  const win = luck < chance;
   const kodiMax = 40 + level * 4;
   const foeMax = 36 + Math.round(input.foePower * 0.7);
   const kodiHp = win ? Math.max(8, Math.round(kodiMax * (0.35 + roll(input.amountCents + 3) * 0.4))) : 0;
   const foeHp = win ? 0 : Math.max(6, Math.round(foeMax * 0.3));
   const tip = TIPS[(input.wins + level + (win ? 0 : 2)) % TIPS.length];
+  const reason = edge > 0 ? "Tu tipo pega más." : edge < 0 ? "Su tipo te tapa." : margin >= 8 ? "Llegas con más nivel." : margin <= -8 ? "Te gana en nivel." : "Va parejo.";
   const line = win
-    ? `${input.petName} aguanta y cierra el combate.`
-    : `${input.foeName} se queda con el último golpe.`;
+    ? `${input.petName} cierra el combate. ${reason}`
+    : `${input.foeName} se queda el último golpe. ${reason}`;
   const result = win
     ? `Ganó ${input.petName}. Perdió ${input.foeName}.`
     : `Ganó ${input.foeName}. Perdió ${input.petName}.`;
