@@ -104,6 +104,7 @@ export function BattlePlay({ battle, paid, onClose }: { battle: BattleReport; pa
           {battle.loot > 0 && <p className="mt-2 text-sm text-gold">+{battle.loot} {battle.loot === 1 ? "moneda" : "monedas"}</p>}
           {paid && (
             <p className="mt-2 text-sm">
+              <span className="block font-semibold">{paid.title}</span>
               <span className="font-semibold">{paid.amount}</span> · {paid.detail}
             </p>
           )}
