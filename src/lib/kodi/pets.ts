@@ -25,7 +25,7 @@ export const PETS: Pet[] = [
     type: "water",
     species: "Ajolote del agua",
     blurb: "Ajolote del agua. Recibe cada peso con calma y te lo cuenta claro, como en el puesto. Si algo no cuadra, te lo dice de frente.",
-    photo: "/kodi-pet.png",
+    photo: "/kodi-pet.jpg",
     palette: { ...cream, "--color-bg": "#12343f", "--color-surface": "#1a4554", "--color-surface-2": "#215264", "--color-line": "#3d6d7c" },
   },
   {

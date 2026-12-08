@@ -304,8 +304,7 @@ export function KodiApp() {
         {PETS.map((option) => (
           <link key={option.photo} rel="preload" as="image" href={option.photo} />
         ))}
-        <p className="text-xs font-semibold tracking-widest text-gold">DUNFUNK</p>
-        <h1 className="font-display text-4xl">Bienvenido a Nahualdi</h1>
+        <h1 className="font-display text-4xl">Bienvenido a <span className="text-gold">Nahualdi</span></h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
         <p className="text-sm text-muted">Elige un ajolote. Se queda contigo y recibe cada cobro.</p>
         <ul className="grid gap-2">
@@ -387,7 +386,7 @@ export function KodiApp() {
       {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
       <header className="grid grid-cols-2 items-center gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-widest text-gold">DUNFUNK · NAHUALDI</p>
+          <p className="text-xs font-semibold tracking-widest text-gold">NAHUALDI</p>
           <h1 className="font-display text-3xl">{petName}</h1>
           <p className="text-sm text-muted">{pet.species} · {stage.name}</p>
           <p className="mt-2 rounded-2xl bg-surface px-3 py-2 text-sm">{lastLine}</p>
