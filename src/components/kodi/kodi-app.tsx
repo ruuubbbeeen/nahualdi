@@ -535,7 +535,7 @@ export function KodiApp() {
           </button>
         ))}
       </div>
-      <section className="grid gap-4 lg:grid-cols-2">
+      <section className={"grid gap-4" + (tab === "cobrar" || tab === "vaquita" ? " lg:grid-cols-2" : "")}>
         <div className="rounded-3xl border border-line bg-surface p-4">
           {tab === "cobrar" && (
             <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const cents = pesosToCents(amountIn); if (cents == null) return setError("Escribe un monto, como 85."); void openCharge({ amountCents: cents, concept: conceptIn, counterparty: whoIn, vaquitaId: null, forceDemo: !sessionLive }); }}>
@@ -545,7 +545,7 @@ export function KodiApp() {
               <label className="text-sm">Por qué<input className={field} value={conceptIn} onChange={(e) => setConceptIn(e.target.value)} /></label>
               <label className="text-sm">Quién paga<input className={field} value={whoIn} onChange={(e) => setWhoIn(e.target.value)} /></label>
               {error && <p className="text-sm text-gold">{error}</p>}
-              <button className={primary} disabled={busy}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Sacar QR de prueba"}</button>
+              <button className={primary} disabled={busy}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Cobrar"}</button>
               {openQr && (
                 <div className="grid gap-2">
                   <img src={openQr.qrDataUrl} alt="QR de cobro" className="mx-auto w-[10rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />
@@ -934,10 +934,25 @@ function receiptHtml(row: { direction: Direction; amount: string; concept: strin
 }
 
 function GrcNotice({ onClose }: { onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(true);
+  const [seen, setSeen] = useState(0);
+  function measure() {
+    const el = box.current;
+    if (!el) return;
+    const rest = el.scrollHeight - el.clientHeight;
+    setMore(rest > 12 && el.scrollTop + el.clientHeight < el.scrollHeight - 12);
+    setSeen(el.scrollHeight <= 0 ? 1 : Math.min(1, (el.scrollTop + el.clientHeight) / el.scrollHeight));
+  }
+  useEffect(() => {
+    measure();
+  }, []);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Privacidad y cumplimiento">
-      <div className="grid max-h-[80vh] w-full max-w-[28rem] gap-3 overflow-auto rounded-3xl border border-line bg-surface p-4 text-sm">
+      <div className="grid max-h-[80vh] w-full max-w-[28rem] grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-3 overflow-hidden rounded-3xl border border-line bg-surface p-4 text-sm">
         <h2 className="font-display text-2xl">Privacidad y cumplimiento</h2>
+        <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_0.5rem] gap-3">
+        <div ref={box} className="grid gap-3 overflow-auto" onScroll={measure}>
         <p className="text-muted">Aviso de privacidad y controles del puesto. Equipo dunfunk.</p>
         <p><span className="font-semibold">Responsable. </span>Equipo dunfunk. Puedes ejercer tus derechos ARCO: acceso, rectificación, cancelación y oposición. Escríbenos a <a className="font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>. Nahualdi no es un banco y no guarda el dinero.</p>
         <p><span className="font-semibold">Qué datos usamos. </span>El nombre de quien paga, el celular si tú lo escribes, el concepto, el monto y la referencia. La llave de Pey se cifra y no se queda en esta página.</p>
@@ -948,6 +963,12 @@ function GrcNotice({ onClose }: { onClose: () => void }) {
         <p><span className="font-semibold">Cómo lo cuidamos. </span>La llave viaja en una cookie que la página no puede leer, cifrada y solo por HTTPS al publicar. El celular de la vaquita no se guarda. Del aviso enviado solo quedan los últimos 4 dígitos en este dispositivo, hasta que vuelves al inicio.</p>
         <p><span className="font-semibold">Cuánto tiempo. </span>El ticket, la vaquita y el combate se quedan en este navegador hasta que los borras o vuelves al inicio. El cobro en el servidor se elimina cuando vence.</p>
         <p className="text-muted">Este aviso se da conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares, vigente desde el 21 de marzo de 2025. El pago con CoDi lo opera Banco de México a través de Pey. Nahualdi no capta dinero del público ni es una institución de fondos de pago electrónico.</p>
+        </div>
+        <div className="relative overflow-hidden rounded-full bg-line" aria-hidden="true">
+          <div className="absolute inset-x-0 top-0 bg-gold" style={{ height: `${Math.round(seen * 100)}%` }} />
+        </div>
+        </div>
+        {more && <p className="text-center text-sm text-gold">Baja para ver lo que falta.</p>}
         <button type="button" className={primary} onClick={onClose}>Cerrar</button>
       </div>
     </div>
