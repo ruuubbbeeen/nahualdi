@@ -52,6 +52,7 @@ export function KodiApp() {
   const [draftId, setDraftId] = useState<SpeciesId>("kodi");
   const [apiDraft, setApiDraft] = useState("");
   const [asDemo, setAsDemo] = useState(false);
+  const [savingKey, setSavingKey] = useState(false);
   const [sessionLive, setSessionLive] = useState(false);
   const [amountIn, setAmountIn] = useState("85");
   const [conceptIn, setConceptIn] = useState("Tacos al pastor");
@@ -81,6 +82,14 @@ export function KodiApp() {
   const preview = created && (sessionLive || asDemo) ? pet : petById(draftId);
   const stage = useMemo(() => stageFor(xp), [xp]);
   const sum = useMemo(() => totals(movements), [movements]);
+
+  useEffect(() => {
+    for (const option of PETS) {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = option.photo;
+    }
+  }, []);
 
   useEffect(() => {
     let cancel = false;
@@ -285,6 +294,9 @@ export function KodiApp() {
       if (res.mode === "live") setWatch({ qrId: res.id, numRef: res.numRef, amountCents: res.amountCents, concept: res.concept, counterparty: input.counterparty, vaquitaId: input.vaquitaId });
       useKodi.getState().say(res.mode === "live" ? "Este sí es un QR de CoDi. Cuando te paguen, te aviso." : "Este QR es de prueba. Si lo escanean, nadie está pagando.");
       return next;
+    } catch {
+      setError("Se cortó la red. Inténtalo otra vez.");
+      return null;
     } finally {
       setBusy(false);
     }
@@ -303,7 +315,7 @@ export function KodiApp() {
             <li key={option.id}>
               <button type="button" className={"flex w-full items-center gap-3 rounded-2xl border p-2 text-left " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
                 <span className="pet-thumb">
-                  <img src={option.photo} alt="" width={72} height={72} className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
+                  <img src={option.photo} alt="" width={72} height={72} decoding="async" className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
                 </span>
                 <span>
                   <span className="block font-semibold">{option.name}</span>
@@ -328,28 +340,32 @@ export function KodiApp() {
         <button
           type="button"
           className={primary}
-          disabled={!booted || apiDraft.trim().length < 12}
+          disabled={!booted || savingKey || apiDraft.trim().length < 12}
           onClick={() => {
             setError(null);
-            void savePeyKey({ data: { key: apiDraft.trim() } }).then((res) => {
-              if (!res.ok) {
-                setError(res.error);
-                return;
-              }
-              writeSessionDemo(false);
-              setAsDemo(false);
-              setSessionLive(true);
-              setApiDraft("");
-              useKodi.getState().createAccount(draftId);
-            });
+            setSavingKey(true);
+            void savePeyKey({ data: { key: apiDraft.trim() } })
+              .then((res) => {
+                if (!res.ok) {
+                  setError(res.error);
+                  return;
+                }
+                writeSessionDemo(false);
+                setAsDemo(false);
+                setSessionLive(true);
+                setApiDraft("");
+                useKodi.getState().createAccount(draftId);
+              })
+              .catch(() => setError("No pude guardar la llave. Inténtalo otra vez."))
+              .finally(() => setSavingKey(false));
           }}
         >
-          {booted ? "Entrar" : "Un segundo…"}
+          {savingKey ? "Guardando la llave…" : booted ? "Entrar" : "Un segundo…"}
         </button>
         <button
           type="button"
           className={ghost}
-          disabled={!booted}
+          disabled={!booted || savingKey}
           onClick={() => {
             writeSessionDemo(true);
             setAsDemo(true);
@@ -386,7 +402,7 @@ export function KodiApp() {
         </div>
         <div className="pet-blend pet-portrait">
           <div className="pet-stage">
-            <img src={pet.photo} alt="" width={256} height={256} className={"pet-portrait-img" + (calm ? "" : motionClass(pet.type))} />
+            <img src={pet.photo} alt="" width={256} height={256} decoding="async" fetchPriority="high" className={"pet-portrait-img" + (calm ? "" : motionClass(pet.type))} />
           </div>
         </div>
       </header>
@@ -438,14 +454,19 @@ export function KodiApp() {
               setBusy(true);
               setError(null);
               void (async () => {
-                const numRef = makeRef();
-                const qr = await createCodiQr({ data: { amountCents: cents, concept: conceptOut, numRef, expiration: 900, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
-                const push = await sendCodiPush({ data: { amountCents: cents, concept: conceptOut, numRef, phone, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
-                setBusy(false);
-                if (!qr.ok) return setError(qr.error);
-                if (!push.ok) return setError(push.error);
-                setSent({ id: qr.id, qrDataUrl: qr.qrDataUrl, amountCents: cents, concept: conceptOut, who: whoOut, numRef, phone, mode: push.mode });
-                if (push.mode === "live") setWatch({ qrId: qr.id, numRef, amountCents: cents, concept: conceptOut, counterparty: whoOut, vaquitaId: null });
+                try {
+                  const numRef = makeRef();
+                  const qr = await createCodiQr({ data: { amountCents: cents, concept: conceptOut, numRef, expiration: 900, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
+                  if (!qr.ok) return setError(qr.error);
+                  const push = await sendCodiPush({ data: { amountCents: cents, concept: conceptOut, numRef, phone, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
+                  setSent({ id: qr.id, qrDataUrl: qr.qrDataUrl, amountCents: cents, concept: conceptOut, who: whoOut, numRef, phone, mode: qr.mode });
+                  if (!push.ok) return setError(push.error);
+                  if (push.mode === "live") setWatch({ qrId: qr.id, numRef, amountCents: cents, concept: conceptOut, counterparty: whoOut, vaquitaId: null });
+                } catch {
+                  setError("Se cortó la red. Inténtalo otra vez.");
+                } finally {
+                  setBusy(false);
+                }
               })();
             }}>
               <h2 className="font-display text-2xl">Enviar</h2>
@@ -496,7 +517,7 @@ export function KodiApp() {
                     <input className={field} placeholder="Nombre" value={draft.name} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, name: e.target.value } })} />
                     <input className={field} placeholder="Celular" value={draft.phone} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, phone: e.target.value } })} />
                     <div className="mt-2 grid gap-2">
-                      <button type="button" className={ghost} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: draft.name || "Alguien", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el QR</button>
+                      <button type="button" className={ghost} disabled={busy} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: draft.name || "Alguien", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el QR</button>
                       <button type="button" className={ghost} onClick={() => {
                         const phone = draft.phone.replace(/\D/g, "").slice(-10);
                         const ref = makeRef();

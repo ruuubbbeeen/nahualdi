@@ -30,7 +30,7 @@ export function RpgPanel() {
         <span className="text-muted"> · {wins} victorias, {losses} retiros · nivel {xpLevel(xp)} · {stageFor(xp).name}</span>
       </p>
       <div className="flex items-center gap-3 rounded-2xl border border-line bg-bg p-3">
-        <img src={foe.photo} alt="" width={56} height={56} className="size-14 rounded-xl object-cover" />
+        <img src={foe.photo} alt="" width={56} height={56} decoding="async" className="size-14 rounded-xl object-cover" />
         <div>
           <p className="font-semibold">{foe.name} · {typeLabel(foe.type)}</p>
           <p className="text-sm text-muted">{foe.boss ? `Jefe · potencia ${foe.power}` : `Potencia ${foe.power} de 96`}</p>
@@ -67,7 +67,7 @@ export function BattlePlay({ battle, paid, onClose }: { battle: BattleReport; pa
   return (
     <div className="grid gap-3">
       <div className="grid grid-cols-2 items-center gap-3">
-        <img src={battle.petPhoto} alt="" width={160} height={160} className="aspect-square w-full rounded-2xl object-cover" />
+        <img src={battle.petPhoto} alt="" width={160} height={160} decoding="async" className="aspect-square w-full rounded-2xl object-cover" />
         <div>
           <p className="text-xs font-semibold tracking-widest text-gold">{won ? "GANÓ" : "GANÓ EL RIVAL"}</p>
           <h3 className="font-display text-2xl">{won ? battle.petName : battle.foeName}</h3>

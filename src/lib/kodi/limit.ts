@@ -14,6 +14,7 @@ function memoryAllow(key: string, max: number, windowMs: number): boolean {
   }
   const row = buckets.get(key);
   if (!row || row.reset <= now) {
+    if (!row && buckets.size >= 500) return false;
     buckets.set(key, { n: 1, reset: now + windowMs });
     return true;
   }

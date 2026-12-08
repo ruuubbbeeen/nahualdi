@@ -76,6 +76,7 @@ export function autoBattle(input: {
   species: SpeciesId;
   petName: string;
   strategy: SkillId;
+  foeId: SpeciesId;
   foeName: string;
   foePhoto: string;
   foeType: TypeId;
@@ -110,7 +111,7 @@ export function autoBattle(input: {
     petPhoto: you.photo,
     foeName: input.foeName,
     foePhoto: input.foePhoto,
-    foeId: you.id,
+    foeId: input.foeId,
     over: win ? "win" : "loss",
     kodiHp,
     foeHp,

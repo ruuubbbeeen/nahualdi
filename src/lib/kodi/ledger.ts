@@ -80,14 +80,24 @@ export async function noteVaquita(row: { vaquitaId: string; merchant: string; na
 }
 
 export async function vaquitaRows(merchant: string, ids: string[]) {
-  const sql = await getSql();
-  const now = Date.now();
-  const out: { vaquitaId: string; name: string; amountCents: number; numRef: string; concept: string }[] = [];
-  for (const id of ids.slice(0, 20)) {
-    const rows = await sql<{ vaquita_id: string; name: string; amount_cents: number; num_ref: string; concept: string }>`select vaquita_id, name, amount_cents, num_ref, concept from kodi_vaquita_pay where merchant = ${merchant} and vaquita_id = ${id} and until_ms > ${now} limit 10`;
-    for (const row of rows) {
-      out.push({ vaquitaId: row.vaquita_id, name: row.name, amountCents: Number(row.amount_cents), numRef: row.num_ref, concept: row.concept });
-    }
+  const clean = [...new Set(ids.filter((id) => /^[\w-]{8,40}$/.test(id)))].slice(0, 20);
+  if (!merchant || clean.length === 0) return [];
+  try {
+    const sql = await getSql();
+    const now = Date.now();
+    const marks = clean.map((_, i) => `$${i + 2}`).join(", ");
+    const rows = await sql.query<{ vaquita_id: string; name: string; amount_cents: number; num_ref: string; concept: string }>(
+      `select vaquita_id, name, amount_cents, num_ref, concept from kodi_vaquita_pay where merchant = $1 and vaquita_id in (${marks}) and until_ms > $${clean.length + 2} limit 40`,
+      [merchant, ...clean, now],
+    );
+    return rows.map((row) => ({
+      vaquitaId: row.vaquita_id,
+      name: row.name,
+      amountCents: Number(row.amount_cents),
+      numRef: row.num_ref,
+      concept: row.concept,
+    }));
+  } catch {
+    return [];
   }
-  return out.slice(0, 40);
 }

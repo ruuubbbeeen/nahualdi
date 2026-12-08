@@ -102,9 +102,38 @@ export function writeSessionDemo(on: boolean) {
 }
 
 function sanitize(raw: Partial<Data> | null): Partial<Data> {
-  if (!raw) return {};
+  if (!raw || typeof raw !== "object") return {};
   const species = raw.species === "xiuhte" || raw.species === "cacao" || raw.species === "kodi" ? raw.species : "kodi";
-  return { ...raw, species, movements: Array.isArray(raw.movements) ? raw.movements : [], vaquitas: Array.isArray(raw.vaquitas) ? raw.vaquitas : [], chat: Array.isArray(raw.chat) ? raw.chat : [] };
+  const strategy = raw.strategy === "escama" || raw.strategy === "mensajero" || raw.strategy === "aclarar" || raw.strategy === "coletazo" ? raw.strategy : "coletazo";
+  const cap = (value: unknown, max: number) => {
+    const n = typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : 0;
+    return Math.max(0, Math.min(max, n));
+  };
+  const next: Partial<Data> = {
+    species,
+    created: raw.created === true,
+    xp: cap(raw.xp, 1_000_000),
+    wins: cap(raw.wins, 100_000),
+    losses: cap(raw.losses, 100_000),
+    strategy,
+    movements: Array.isArray(raw.movements) ? raw.movements.slice(0, 80) : [],
+    vaquitas: Array.isArray(raw.vaquitas)
+      ? raw.vaquitas.slice(0, 20).map((row) => {
+          const v = row as Vaquita;
+          return {
+            ...v,
+            title: typeof v?.title === "string" ? v.title.slice(0, 60) : "",
+            contributions: Array.isArray(v?.contributions) ? v.contributions.slice(0, 40) : [],
+            invites: Array.isArray(v?.invites) ? v.invites.slice(0, 40) : [],
+          };
+        })
+      : [],
+    chat: Array.isArray(raw.chat) ? raw.chat.slice(0, 30) : [],
+    lastBattle: raw.lastBattle && typeof raw.lastBattle === "object" ? raw.lastBattle : null,
+  };
+  if (typeof raw.petName === "string") next.petName = raw.petName.slice(0, 40);
+  if (typeof raw.lastLine === "string") next.lastLine = raw.lastLine.slice(0, 240);
+  return next;
 }
 
 export const useKodi = create<Data & Actions>()(
@@ -158,6 +187,7 @@ export const useKodi = create<Data & Actions>()(
             species: s.species,
             petName: s.petName.trim() || nameForSpecies(s.species),
             strategy: s.strategy,
+            foeId: foe.id,
             foeName: foe.name,
             foePhoto: foe.photo,
             foeType: foe.type,

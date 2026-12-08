@@ -46,21 +46,40 @@ function uaOf(): string {
 }
 
 async function seal(plain: string): Promise<string> {
-  const key = createHash("sha256").update(`nahualdi-seal:${await linkSecret()}`).digest();
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const cipher = createCipheriv("aes-256-gcm", await sealKey(), iv);
   const body = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64url");
 }
 
 async function unseal(packed: string): Promise<string> {
   if (!packed) return "";
-  const key = createHash("sha256").update(`nahualdi-seal:${await linkSecret()}`).digest();
   const buf = Buffer.from(packed, "base64url");
   if (buf.length < 29) return "";
-  const decipher = createDecipheriv("aes-256-gcm", key, buf.subarray(0, 12));
+  const decipher = createDecipheriv("aes-256-gcm", await sealKey(), buf.subarray(0, 12));
   decipher.setAuthTag(buf.subarray(12, 28));
   return Buffer.concat([decipher.update(buf.subarray(28)), decipher.final()]).toString("utf8");
+}
+
+let secretMemo: Promise<string> | null = null;
+let sealKeyMemo: Buffer | null = null;
+
+async function loadSecret(): Promise<string> {
+  const fromEnv = process.env.NAHUALDI_LINK_SECRET?.trim() || process.env.PEY_WEBHOOK_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+  const sql = await getSql();
+  const rows = await sql<{ secret: string }>`select secret from kodi_link_secret where id = 1`;
+  if (rows[0]?.secret) return rows[0].secret;
+  const secret = randomBytes(32).toString("base64url");
+  await sql`insert into kodi_link_secret (id, secret) values (1, ${secret}) on conflict (id) do nothing`;
+  const again = await sql<{ secret: string }>`select secret from kodi_link_secret where id = 1`;
+  return again[0]?.secret || secret;
+}
+
+async function sealKey(): Promise<Buffer> {
+  if (sealKeyMemo) return sealKeyMemo;
+  sealKeyMemo = createHash("sha256").update(`nahualdi-seal:${await linkSecret()}`).digest();
+  return sealKeyMemo;
 }
 
 async function openSession() {
@@ -136,15 +155,13 @@ export async function clearPeySession(): Promise<void> {
 }
 
 export async function linkSecret(): Promise<string> {
-  const fromEnv = process.env.NAHUALDI_LINK_SECRET?.trim() || process.env.PEY_WEBHOOK_SECRET?.trim();
-  if (fromEnv) return fromEnv;
-  const sql = await getSql();
-  const rows = await sql<{ secret: string }>`select secret from kodi_link_secret where id = 1`;
-  if (rows[0]?.secret) return rows[0].secret;
-  const secret = randomBytes(32).toString("base64url");
-  await sql`insert into kodi_link_secret (id, secret) values (1, ${secret}) on conflict (id) do nothing`;
-  const again = await sql<{ secret: string }>`select secret from kodi_link_secret where id = 1`;
-  return again[0]?.secret || secret;
+  if (!secretMemo) {
+    secretMemo = loadSecret().catch((error) => {
+      secretMemo = null;
+      throw error;
+    });
+  }
+  return secretMemo;
 }
 
 function cleanCaja(value: unknown): string {

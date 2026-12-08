@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { paymentsFor, rememberPayment } from "@/lib/kodi/inbox.server";
-import { audit, findOwnCharge, recordCharge, roomFor, vaquitaRows } from "@/lib/kodi/ledger";
+import { audit, findOwnCharge, recordCharge, roomFor, vaquitaRows, type ChargeRow } from "@/lib/kodi/ledger";
 import { amountMatches } from "@/lib/kodi/guard";
 import { allow, clientBucket } from "@/lib/kodi/limit";
 import { claimNonce } from "@/lib/kodi/replay";
@@ -51,15 +51,37 @@ async function peyFetch(url: string, init: { method: string; headers: Record<str
   throw last instanceof Error ? last : new Error("pey");
 }
 
+let qrReady: Promise<(text: string, width: number) => Promise<string>> | null = null;
+
 async function drawQr(text: string, width = 280): Promise<string> {
-  const mod = await import("qrcode");
-  const QRCode = mod.default ?? mod;
-  return QRCode.toDataURL(text, { errorCorrectionLevel: "M", margin: 1, width, color: { dark: "#10211c", light: "#ffffff" } });
+  qrReady ??= import("qrcode").then((mod) => {
+    const QRCode = mod.default ?? mod;
+    return (value: string, size: number) => QRCode.toDataURL(value, { errorCorrectionLevel: "M", margin: 1, width: size, color: { dark: "#10211c", light: "#ffffff" } });
+  });
+  return (await qrReady)(text, width);
+}
+
+const ownChargeCache = new Map<string, { at: number; row: ChargeRow }>();
+
+async function ownCharge(merchant: string, qrId: string, numRef: string): Promise<ChargeRow | null> {
+  const key = `${merchant}|${qrId}|${numRef}`;
+  const now = Date.now();
+  const hit = ownChargeCache.get(key);
+  if (hit && now - hit.at < 12_000) return hit.row;
+  const row = await findOwnCharge(merchant, qrId, numRef);
+  if (row) {
+    ownChargeCache.set(key, { at: now, row });
+    if (ownChargeCache.size > 200) {
+      for (const [name, cached] of ownChargeCache) if (now - cached.at >= 12_000) ownChargeCache.delete(name);
+    }
+  }
+  return row;
 }
 
 async function keepCharge(merchant: string, id: string, numRef: string, amountCents: number, concept: string) {
   try {
     await recordCharge({ id, merchant, num_ref: numRef, amount_cents: amountCents, concept });
+    ownChargeCache.set(`${merchant}|${id}|${numRef}`, { at: Date.now(), row: { id, merchant, num_ref: numRef, amount_cents: amountCents, concept } });
   } catch {
     /* el cobro sigue; el aviso sin bitácora no se acredita */
   }
@@ -192,7 +214,7 @@ export const syncCodiCharge = createServerFn({ method: "POST" })
     if (!/^[\w.-]{1,80}$/.test(qrId)) return { ok: true, status: "wait", events: [] };
     if (!(await allow(clientBucket("sync"), 400, 10 * 60_000))) return { ok: true, status: "wait", events: [] };
     const who = await actingMerchant(false);
-    const charge = await findOwnCharge(who.id, qrId, numRef);
+    const charge = await ownCharge(who.id, qrId, numRef);
     if (!charge) return { ok: true, status: "wait", events: [] };
     const local = await paymentsFor(who.id, charge.id, charge.num_ref);
     if (local.length > 0) {

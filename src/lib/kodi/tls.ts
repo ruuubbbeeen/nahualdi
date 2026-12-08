@@ -2,6 +2,7 @@ import https from "node:https";
 import tls from "node:tls";
 
 const HOST = "api.pey.mx";
+const MAX_BODY = 512_000;
 
 function identity(host: string, cert: tls.PeerCertificate): Error | undefined {
   if (host !== HOST) return new Error("certificado de otro sitio");
@@ -43,7 +44,15 @@ export function securePeyRequest(url: string, init: { method?: string; headers?:
       },
       (res) => {
         const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        let size = 0;
+        res.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > MAX_BODY) {
+            req.destroy(new Error("respuesta grande"));
+            return;
+          }
+          chunks.push(chunk);
+        });
         res.on("end", () => {
           if (done) return;
           done = true;
