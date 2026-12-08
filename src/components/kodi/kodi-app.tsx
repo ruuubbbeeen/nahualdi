@@ -197,8 +197,9 @@ export function KodiApp() {
     if (!booted || !created) return;
     let stop = false;
     const pull = () => {
+      const open = useKodi.getState().vaquitas.some((v) => v.invites.some((invite) => !inviteSettled(invite, v.contributions)));
+      if (!open || document.hidden) return;
       const ids = useKodi.getState().vaquitas.map((v) => v.id);
-      if (ids.length === 0 || document.hidden) return;
       void vaquitaPaid({ data: { ids } })
         .then((res) => {
           if (stop) return;
@@ -893,11 +894,11 @@ function GrcNotice({ onClose }: { onClose: () => void }) {
         <p><span className="font-semibold">Responsable. </span>Equipo dunfunk. Puedes ejercer tus derechos ARCO: acceso, rectificación, cancelación y oposición. Escríbenos a <a className="font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>. Nahualdi no es un banco y no guarda el dinero.</p>
         <p><span className="font-semibold">Qué datos usamos. </span>El nombre de quien paga, el celular si tú lo escribes, el concepto, el monto y la referencia. La llave de Pey se cifra y no se queda en esta página.</p>
         <p><span className="font-semibold">Qué no pedimos. </span>CLABE, número de tarjeta, NIP, contraseña del banco ni datos de salud.</p>
-        <p><span className="font-semibold">Para qué. </span>Armar el cobro con CoDi, avisar el pago, llevar la vaquita y mostrar el ticket en este dispositivo.</p>
+        <p><span className="font-semibold">Para qué. </span>Armar el cobro con CoDi, avisar el pago, llevar la vaquita, el combate de la mascota y el ticket en este dispositivo.</p>
         <p><span className="font-semibold">A quién se los pasamos. </span>A Pey, solo para que CoDi haga el pago. A WhatsApp, solo si tú tocas enviar. No vendemos datos.</p>
         <p><span className="font-semibold">Tus derechos. </span>Puedes pedir acceso, rectificación, cancelación u oposición. Escríbenos al correo. En este dispositivo también puedes borrar los pagos o volver al inicio: eso limpia el demo.</p>
-        <p><span className="font-semibold">Cómo lo cuidamos. </span>La llave viaja en una cookie que la página no puede leer, cifrada y solo por HTTPS al publicar. El celular de la vaquita no se guarda al cerrar la página.</p>
-        <p><span className="font-semibold">Cuánto tiempo. </span>El ticket se queda en este navegador hasta que lo borres. El cobro en el servidor se elimina cuando vence.</p>
+        <p><span className="font-semibold">Cómo lo cuidamos. </span>La llave viaja en una cookie que la página no puede leer, cifrada y solo por HTTPS al publicar. El celular de la vaquita no se guarda. Del aviso enviado solo quedan los últimos 4 dígitos en este dispositivo, hasta que vuelves al inicio.</p>
+        <p><span className="font-semibold">Cuánto tiempo. </span>El ticket, la vaquita y el combate se quedan en este navegador hasta que los borras o vuelves al inicio. El cobro en el servidor se elimina cuando vence.</p>
         <p className="text-muted">Este aviso se da conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares, vigente desde el 21 de marzo de 2025. El pago con CoDi lo opera Banco de México a través de Pey. Nahualdi no capta dinero del público ni es una institución de fondos de pago electrónico.</p>
         <button type="button" className={primary} onClick={onClose}>Cerrar</button>
       </div>

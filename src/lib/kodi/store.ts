@@ -254,7 +254,7 @@ export const useKodi = create<Data & Actions>()(
         movements: s.movements,
         vaquitas: s.vaquitas.map((v) => ({ ...v, invites: v.invites.map((invite) => ({ ...invite, phone: "" })) })),
         envios: s.envios.map((row) => ({ ...row, phone: row.phone.slice(-4) })),
-        chat: s.chat,
+        cancelled: s.cancelled,
         lastLine: s.lastLine,
         wins: s.wins,
         losses: s.losses,
