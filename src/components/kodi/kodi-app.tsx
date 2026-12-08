@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, QrCode, Send, Swords, Users } from "lucide-react";
 import { BattlePlay, RpgPanel } from "@/components/kodi/rpg-panel";
 import { answerLocal } from "@/lib/kodi/faq";
-import { makeRef, money, pesosToCents, sourceLabel, stageFor, totals, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
+import { chargeNote, makeRef, money, pesosToCents, sourceLabel, stageFor, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
 import { PETS, petById, type SpeciesId, type TypeId } from "@/lib/kodi/pets";
-import { clearPeyKey, createCodiQr, peySession, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
+import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
 import { type BattleReport } from "@/lib/kodi/rpg";
 import { readPendingCharge, readSessionDemo, useKodi, writePendingCharge, writeSessionDemo, type ReceiveInput } from "@/lib/kodi/store";
 
@@ -80,6 +80,10 @@ export function KodiApp() {
   const [inviteDraft, setInviteDraft] = useState<Record<string, { name: string; phone: string }>>({});
   const [calm, setCalm] = useState(false);
   const [grc, setGrc] = useState(false);
+  const [vaquitaFocus, setVaquitaFocus] = useState<string | null>(null);
+  const vaquitaOpen = useRef(false);
+  const heldBattle = useRef<BattleReport | null>(null);
+  vaquitaOpen.current = vaquitaFocus != null;
   const pet = petById(species);
   const preview = created && (sessionLive || asDemo) ? pet : petById(draftId);
   const stage = useMemo(() => stageFor(xp), [xp]);
@@ -192,7 +196,10 @@ export function KodiApp() {
             if (!result.added) continue;
             setPickedId(id);
             setReceipt({ direction: "in", amountCents: row.amountCents, concept: row.concept, counterparty: row.name, source: "aviso", numRef: row.numRef });
-            if (result.battle) setBattle(result.battle);
+            if (result.battle) {
+              if (vaquitaOpen.current) heldBattle.current = result.battle;
+              else setBattle(result.battle);
+            }
           }
         })
         .catch(() => {});
@@ -276,7 +283,18 @@ export function KodiApp() {
     if (!result.added) return;
     setReceipt({ direction: input.direction, amountCents: input.amountCents, concept: input.concept, counterparty: input.counterparty, source: input.source, numRef: input.numRef });
     setPickedId(input.id);
-    if (result.battle) setBattle(result.battle);
+    if (result.battle) {
+      if (input.vaquitaId && vaquitaOpen.current) heldBattle.current = result.battle;
+      else setBattle(result.battle);
+    }
+  }
+
+  function closeVaquita() {
+    setVaquitaFocus(null);
+    if (heldBattle.current) {
+      setBattle(heldBattle.current);
+      heldBattle.current = null;
+    }
   }
 
   async function openCharge(input: { amountCents: number; concept: string; counterparty: string; vaquitaId: string | null; forceDemo: boolean }) {
@@ -301,6 +319,20 @@ export function KodiApp() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function openWhatsApp(popup: Window | null, phone: string, warm: string, qrDataUrl: string, ref: string, concept: string, amount: string, who: string, demo: boolean) {
+    let qrUrl = "";
+    try {
+      const saved = await publishQr({ data: { png: qrDataUrl } });
+      if (saved.ok) qrUrl = `${window.location.origin}/qr/${saved.id}`;
+    } catch {
+      qrUrl = "";
+    }
+    const text = qrUrl ? chargeNote({ who, amount, concept, ref, demo, qrUrl }) : warm;
+    const link = waLink(phone, text);
+    if (popup && !popup.closed) popup.location.href = link;
+    else window.open(link, "nahualdi-wa");
   }
 
   function sendToPrinter() {
@@ -457,7 +489,7 @@ export function KodiApp() {
               <button className={primary} disabled={busy}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Sacar QR de prueba"}</button>
               {openQr && (
                 <div className="grid gap-2">
-                  <img src={openQr.qrDataUrl} alt="QR de cobro" className="mx-auto w-[10rem] rounded-xl bg-fg p-2" />
+                  <img src={openQr.qrDataUrl} alt="QR de cobro" className="mx-auto w-[10rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />
                   <p className="text-sm">Ref {openQr.numRef} · {money(openQr.amountCents)}</p>
                   {openQr.mode === "demo" && (
                     <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: openQr.counterparty, numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: openQr.vaquitaId, direction: "in" }); setOpenQr(null); }}>
@@ -474,18 +506,37 @@ export function KodiApp() {
               const cents = pesosToCents(amountOut);
               const phone = phoneOut.replace(/\D/g, "").slice(-10);
               if (cents == null || phone.length !== 10) return setError("Revisa el monto y pon un celular de 10 dígitos.");
+              const popup = window.open("", "nahualdi-wa");
               setBusy(true);
               setError(null);
               void (async () => {
                 try {
                   const numRef = makeRef();
                   const qr = await createCodiQr({ data: { amountCents: cents, concept: conceptOut, numRef, expiration: 900, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
-                  if (!qr.ok) return setError(qr.error);
+                  if (!qr.ok) {
+                    popup?.close();
+                    return setError(qr.error);
+                  }
                   setSent({ id: qr.id, qrDataUrl: qr.qrDataUrl, amountCents: cents, concept: conceptOut, who: whoOut, numRef, phone, mode: qr.mode });
+                  const blob = await (await fetch(qr.qrDataUrl)).blob();
+                  const file = new File([blob], "cobro-nahualdi.png", { type: "image/png" });
+                  const warm = chargeNote({ who: whoOut, amount: money(cents), concept: conceptOut, ref: numRef, demo: qr.mode === "demo" });
+                  if (navigator.canShare?.({ files: [file] })) {
+                    try {
+                      await navigator.share({ files: [file], text: warm, title: "Nahualdi" });
+                      popup?.close();
+                    } catch (err) {
+                      if ((err as Error).name === "AbortError") popup?.close();
+                      else await openWhatsApp(popup, phone, warm, qr.qrDataUrl, numRef, conceptOut, money(cents), whoOut, qr.mode === "demo");
+                    }
+                  } else {
+                    await openWhatsApp(popup, phone, warm, qr.qrDataUrl, numRef, conceptOut, money(cents), whoOut, qr.mode === "demo");
+                  }
                   const push = await sendCodiPush({ data: { amountCents: cents, concept: conceptOut, numRef, phone, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
                   if (!push.ok) return setError(push.error);
                   if (push.mode === "live") setWatch({ qrId: qr.id, numRef, amountCents: cents, concept: conceptOut, counterparty: whoOut, vaquitaId: null });
                 } catch {
+                  popup?.close();
                   setError("Se cortó la red. Inténtalo otra vez.");
                 } finally {
                   setBusy(false);
@@ -504,7 +555,7 @@ export function KodiApp() {
                 <div className="grid gap-2">
                   <p className="text-sm">Aviso para {sent.phone}. Ref {sent.numRef}.</p>
                   <button type="button" className={ghost} onClick={() => setShowSentQr((v) => !v)}>{showSentQr ? "Ocultar QR" : "Ver el QR que se envía"}</button>
-                  {showSentQr && <img src={sent.qrDataUrl} alt="QR para escanear" className="mx-auto w-[9rem] rounded-xl bg-fg p-2" />}
+                  {showSentQr && <img src={sent.qrDataUrl} alt="QR para escanear" className="mx-auto w-[9rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />}
                   {sent.mode === "demo" && (
                     <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: sent.amountCents, concept: sent.concept, counterparty: sent.who, numRef: sent.numRef, source: "demo", qrId: sent.id, vaquitaId: null, direction: "in" }); setSent(null); }}>
                       Hacer como que ya pagó
@@ -516,7 +567,7 @@ export function KodiApp() {
           )}
           {tab === "vaquita" && (
             <div className="grid gap-4">
-              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const goal = pesosToCents(vaquitaGoal); const share = pesosToCents(vaquitaShare); if (goal == null || share == null || share > goal) return setError("La parte de cada quien no puede ser mayor que la meta."); setError(null); useKodi.getState().createVaquita({ title: vaquitaTitle, goalCents: goal, shareCents: share }); }}>
+              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const goal = pesosToCents(vaquitaGoal); const share = pesosToCents(vaquitaShare); if (goal == null || share == null || share > goal) return setError("La parte de cada quien no puede ser mayor que la meta."); setError(null); const id = useKodi.getState().createVaquita({ title: vaquitaTitle, goalCents: goal, shareCents: share }); setVaquitaFocus(id); }}>
                 <h2 className="font-display text-2xl">Vaquita</h2>
                 <p className="text-sm text-muted">Manda el cobro por WhatsApp. Aquí ves si esa parte ya cayó.</p>
                 <label className="text-sm">Para qué<input className={field} value={vaquitaTitle} onChange={(e) => setVaquitaTitle(e.target.value)} /></label>
@@ -527,36 +578,85 @@ export function KodiApp() {
               </form>
               {vaquitas.map((v) => {
                 const raised = v.contributions.reduce((n, c) => n + c.amountCents, 0);
-                const draft = inviteDraft[v.id] ?? { name: "", phone: "" };
+                const dup = vaquitas.filter((row) => row.title.trim().toLowerCase() === v.title.trim().toLowerCase()).length > 1;
+                const sent = v.invites.map((invite) => {
+                  const paid = v.contributions.some((c) => c.numRef === invite.numRef || c.name.trim().toLowerCase() === invite.name.trim().toLowerCase());
+                  return { id: invite.id, line: `${invite.name} · Enviado · ${paid ? "Ya pagó" : "Pendiente"}` };
+                });
+                const paidOnly = v.contributions.filter((c) => !v.invites.some((invite) => invite.numRef === c.numRef || invite.name.trim().toLowerCase() === c.name.trim().toLowerCase()));
                 return (
-                  <div key={v.id} className="rounded-2xl border border-line bg-bg p-3">
-                    <p className="font-semibold">{v.title}</p>
-                    <p className="text-sm text-muted">{money(raised)} de {money(v.goalCents)}{v.celebrated ? " · Ya se juntó" : ""}</p>
-                    {v.contributions.map((c) => <p key={c.id} className="text-sm">{c.name} puso {money(c.amountCents)} · {c.source === "pey" ? "Confirmado por CoDi" : c.source === "aviso" ? "Avisó que ya pagó" : "Prueba. Nadie pagó"}</p>)}
-                    {v.invites.map((invite) => {
-                      const paid = v.contributions.find((c) => c.numRef === invite.numRef || c.name.trim().toLowerCase() === invite.name.trim().toLowerCase());
-                      return <p key={invite.id} className="text-sm">{invite.name} · {paid ? "Pagado" : "Pendiente"}</p>;
-                    })}
-                    <input className={field} placeholder="Nombre" value={draft.name} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, name: e.target.value } })} />
-                    <input className={field} placeholder="Celular" value={draft.phone} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, phone: e.target.value } })} />
-                    <div className="mt-2 grid gap-2">
-                      <button type="button" className={ghost} disabled={busy} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: draft.name || "Alguien", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el QR</button>
-                      <button type="button" className={ghost} onClick={() => {
-                        const phone = draft.phone.replace(/\D/g, "").slice(-10);
-                        const ref = makeRef();
-                        const who = draft.name || "Alguien";
-                        void signDemoCharge({ data: { amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, who, ref, vaquita: v.id, exp: 0 } }).then((signed) => {
-                          if (!signed.ok) return setError(signed.error);
-                          useKodi.getState().addInvite(v.id, { name: who, phone, numRef: ref, amountCents: v.shareCents });
-                          const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&caja=${encodeURIComponent(signed.caja)}&sig=${encodeURIComponent(signed.sig)}`;
-                          window.open(waLink(phone, `Te toca ${money(v.shareCents)} de ${v.title}. Abre el cobro: ${link}`), "_blank", "noopener,noreferrer");
-                        });
-                      }}>Mandar el cobro por WhatsApp</button>
-                      {!sessionLive && <button type="button" className={ghost} onClick={() => land({ id: crypto.randomUUID(), amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: draft.name || "Yo", numRef: makeRef(), source: "demo", qrId: null, vaquitaId: v.id, direction: "in" })}>Anotar mi parte de prueba</button>}
-                    </div>
+                  <div key={v.id} className="flex items-center gap-2">
+                    <button type="button" className="min-w-0 flex-1 rounded-2xl border border-line bg-bg p-3 text-left" onClick={() => setVaquitaFocus(v.id)}>
+                      <p className="font-semibold">{v.title}</p>
+                      <p className="text-sm text-muted">{money(raised)} de {money(v.goalCents)}{v.celebrated ? " · Ya se juntó" : ""}</p>
+                      {paidOnly.map((c) => <p key={c.id} className="text-sm">{c.name} · {c.name.trim().toLowerCase() === "tu parte" ? "Ya pagaste" : "Ya pagó"}</p>)}
+                      {sent.map((row) => <p key={row.id} className="text-sm">{row.line}</p>)}
+                      {paidOnly.length === 0 && sent.length === 0 && <p className="text-sm text-muted">Todavía no hay pagos ni envíos.</p>}
+                    </button>
+                    {dup && <button type="button" className={ghost} onClick={() => { useKodi.getState().removeVaquita(v.id); if (vaquitaFocus === v.id) closeVaquita(); }}>Quitar</button>}
                   </div>
                 );
               })}
+              {(() => {
+                const v = vaquitas.find((row) => row.id === vaquitaFocus);
+                if (!v) return null;
+                const raised = v.contributions.reduce((n, c) => n + c.amountCents, 0);
+                const mine = v.contributions.find((c) => c.name.trim().toLowerCase() === "tu parte");
+                const draft = inviteDraft[v.id] ?? { name: "", phone: "" };
+                return (
+                  <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label={v.title}>
+                    <div className="grid max-h-[80vh] w-full max-w-[24rem] gap-3 overflow-auto rounded-3xl border border-line bg-surface p-4">
+                      <h2 className="font-display text-2xl">{v.title}</h2>
+                      <p className="text-sm text-muted">{money(raised)} de {money(v.goalCents)}{v.celebrated ? " · Ya se juntó" : ""}</p>
+                      <div className="grid gap-2 rounded-2xl bg-bg p-3">
+                        <p className="font-semibold">Tu parte</p>
+                        <p className="text-sm">{money(v.shareCents)}{mine ? " · Ya pagaste" : ""}</p>
+                        <button type="button" className={ghost} disabled={busy} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: "Tu parte", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el código QR</button>
+                        {openQr?.vaquitaId === v.id && (
+                          <div className="grid gap-2">
+                            <img src={openQr.qrDataUrl} alt="QR de tu parte" className="mx-auto w-[9rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />
+                            {openQr.mode === "demo" && (
+                              <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: "Tu parte", numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: v.id, direction: "in" }); setOpenQr(null); }}>Probar sin banco</button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <div className="grid gap-2">
+                        <p className="font-semibold">Los demás</p>
+                        {v.invites.map((invite) => {
+                          const paid = v.contributions.find((c) => c.numRef === invite.numRef || c.name.trim().toLowerCase() === invite.name.trim().toLowerCase());
+                          const dup = v.invites.filter((row) => row.name.trim().toLowerCase() === invite.name.trim().toLowerCase()).length > 1;
+                          return (
+                            <div key={invite.id} className="flex items-center justify-between gap-2">
+                              <p className="text-sm">{invite.name} · {paid ? "Pagado" : "Pendiente"}</p>
+                              {dup && <button type="button" className={ghost} onClick={() => useKodi.getState().removeInvite(v.id, invite.id)}>Quitar</button>}
+                            </div>
+                          );
+                        })}
+                        {v.invites.length === 0 && <p className="text-sm text-muted">Aquí van las personas a las que les mandes su parte.</p>}
+                        <input className={field} placeholder="Nombre" value={draft.name} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, name: e.target.value } })} />
+                        <input className={field} placeholder="Celular" value={draft.phone} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, phone: e.target.value } })} />
+                        <button type="button" className={ghost} onClick={() => {
+                          const phone = draft.phone.replace(/\D/g, "").slice(-10);
+                          if (phone.length !== 10) return setError("Pon un celular de 10 dígitos.");
+                          const ref = makeRef();
+                          const who = draft.name.trim() || "Alguien";
+                          setError(null);
+                          void signDemoCharge({ data: { amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, who, ref, vaquita: v.id, exp: 0 } }).then((signed) => {
+                            if (!signed.ok) return setError(signed.error);
+                            useKodi.getState().addInvite(v.id, { name: who, phone, numRef: ref, amountCents: v.shareCents });
+                            setInviteDraft({ ...inviteDraft, [v.id]: { name: "", phone: "" } });
+                            const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&caja=${encodeURIComponent(signed.caja)}&sig=${encodeURIComponent(signed.sig)}`;
+                            window.open(waLink(phone, vaquitaNote({ who, amount: money(v.shareCents), title: v.title, link, demo: !sessionLive })), "_blank", "noopener,noreferrer");
+                          });
+                        }}>Mandar el cobro por WhatsApp</button>
+                        {error && <p className="text-sm text-gold">{error}</p>}
+                      </div>
+                      <button type="button" className={primary} onClick={closeVaquita}>Cerrar</button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
           {tab === "reto" && <RpgPanel />}
@@ -622,6 +722,7 @@ export function KodiApp() {
         setSent(null);
         setShowSentQr(false);
         setBattle(null);
+        heldBattle.current = null;
         setReceipt(null);
         setPickedId(null);
         setError(null);
@@ -629,6 +730,7 @@ export function KodiApp() {
         setPayState("wait");
         setPayTries(0);
         setInviteDraft({});
+        setVaquitaFocus(null);
         setTab("cobrar");
         setBusy(false);
         writePendingCharge(null);

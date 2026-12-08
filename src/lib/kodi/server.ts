@@ -4,6 +4,8 @@ import { allowDurable, clientBucket } from "@/lib/kodi/limit";
 import { claimNonce } from "@/lib/kodi/replay";
 import { amountMatches } from "@/lib/kodi/guard";
 import { cajaOf, clearPeySession, readPeyKey, signDemoLink, verifyDemoLink, writeSealedPeyCookie } from "@/lib/kodi/session.server";
+import { paintQr } from "@/lib/kodi/qr-art";
+import { keepQrPng } from "@/lib/kodi/qr-share";
 import { securePeyRequest } from "@/lib/kodi/tls";
 
 type QrInput = { amountCents: number; concept: string; numRef: string; expiration: number; forceDemo: boolean; nonce: string };
@@ -78,12 +80,8 @@ async function peyFetch(url: string, init: { method: string; headers: Record<str
   throw last instanceof Error ? last : new Error("pey");
 }
 
-let qrDraw: Promise<{ toDataURL: (text: string, opts: object) => Promise<string> }> | null = null;
-
-async function drawQr(text: string, width = 280): Promise<string> {
-  qrDraw ??= import("qrcode").then((mod) => (mod.default ?? mod) as { toDataURL: (text: string, opts: object) => Promise<string> });
-  const QRCode = await qrDraw;
-  return QRCode.toDataURL(text, { errorCorrectionLevel: "M", margin: 1, width, color: { dark: "#10211c", light: "#ffffff" } });
+async function drawQr(text: string): Promise<string> {
+  return paintQr(text);
 }
 
 async function keepCharge(input: { id: string; key: string; kind: "qr" | "push"; numRef: string; amountCents: number; concept: string }) {
@@ -132,6 +130,17 @@ export const vaquitaPaid = createServerFn({ method: "POST" })
     if (!(await allowDurable(clientBucket("vaquita"), 120, 10 * 60_000))) return { rows: [] as { vaquitaId: string; name: string; amountCents: number; numRef: string; concept: string }[] };
     const ids = (Array.isArray(data?.ids) ? data.ids : []).map((id) => String(id)).filter((id) => /^[\w-]{8,40}$/.test(id)).slice(0, 20);
     return { rows: await vaquitaPays(await cajaOf(), ids) };
+  });
+
+export const publishQr = createServerFn({ method: "POST" })
+  .validator((input: { png?: string }) => input)
+  .handler(async ({ data }) => {
+    if (!(await allowDurable(clientBucket("qr-img"), 30, 10 * 60_000))) return { ok: false as const };
+    const raw = String(data?.png ?? "");
+    const b64 = raw.includes(",") ? raw.slice(raw.indexOf(",") + 1) : raw;
+    if (b64.length < 80 || b64.length > 400_000) return { ok: false as const };
+    const id = keepQrPng(Buffer.from(b64, "base64"));
+    return { ok: true as const, id };
   });
 
 export const createCodiQr = createServerFn({ method: "POST" })

@@ -49,8 +49,10 @@ type Actions = {
   say: (text: string) => void;
   pushKodi: (text: string) => void;
   receive: (input: ReceiveInput) => { added: boolean; battle: BattleReport | null };
-  createVaquita: (input: { title: string; goalCents: number; shareCents: number }) => void;
+  createVaquita: (input: { title: string; goalCents: number; shareCents: number }) => string;
+  removeVaquita: (id: string) => void;
   addInvite: (id: string, invite: { name: string; phone: string; numRef: string; amountCents: number }) => void;
+  removeInvite: (vaquitaId: string, inviteId: string) => void;
   setStrategy: (id: SkillId) => void;
   wipePayments: () => void;
 };
@@ -188,13 +190,21 @@ export const useKodi = create<Data & Actions>()(
         set({ movements: [movement, ...s.movements].slice(0, 80), vaquitas, xp, wins: winsNext, losses: lossesNext, lastBattle: battle, lastLine });
         return { added: true, battle };
       },
-      createVaquita: (input) =>
+      createVaquita: (input) => {
+        const id = crypto.randomUUID();
         set((s) => ({
-          vaquitas: [{ id: crypto.randomUUID(), title: input.title, goalCents: input.goalCents, shareCents: input.shareCents, contributions: [], invites: [], celebrated: false }, ...s.vaquitas].slice(0, 20),
-        })),
+          vaquitas: [{ id, title: input.title, goalCents: input.goalCents, shareCents: input.shareCents, contributions: [], invites: [], celebrated: false }, ...s.vaquitas].slice(0, 20),
+        }));
+        return id;
+      },
+      removeVaquita: (id) => set((s) => ({ vaquitas: s.vaquitas.filter((v) => v.id !== id) })),
       addInvite: (id, invite) =>
         set((s) => ({
           vaquitas: s.vaquitas.map((v) => (v.id === id ? { ...v, invites: [...v.invites, { ...invite, id: crypto.randomUUID() }] } : v)),
+        })),
+      removeInvite: (vaquitaId, inviteId) =>
+        set((s) => ({
+          vaquitas: s.vaquitas.map((v) => (v.id === vaquitaId ? { ...v, invites: v.invites.filter((invite) => invite.id !== inviteId) } : v)),
         })),
       setStrategy: (id) => {
         const skill = SKILLS.find((item) => item.id === id);

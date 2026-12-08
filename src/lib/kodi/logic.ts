@@ -107,6 +107,37 @@ export function waLink(phone: string, text: string): string {
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 }
 
+export function chargeNote(input: { who: string; amount: string; concept: string; ref: string; demo: boolean; qrUrl?: string }): string {
+  const name = input.who.trim();
+  const hello = name ? `Hola, ${name}.` : "Hola.";
+  const lines = [
+    hello,
+    "",
+    `Te escribo del puesto. Tu cuenta de hoy es de ${input.amount}, por ${input.concept}.`,
+    "Puedes pagarla con CoDi desde tu banco, con calma. El QR va con este mensaje por si prefieres escanearlo.",
+  ];
+  if (input.qrUrl) lines.push("", input.qrUrl);
+  if (input.demo) lines.push("", "Es una prueba de Nahualdi, así que todavía no hay que pagar.");
+  lines.push("", `Referencia ${input.ref}.`, "Gracias, de verdad.");
+  return lines.join("\n");
+}
+
+export function vaquitaNote(input: { who: string; amount: string; title: string; link: string; demo: boolean }): string {
+  const name = input.who.trim();
+  const hello = name && name.toLowerCase() !== "alguien" ? `Hola, ${name}.` : "Hola.";
+  const lines = [
+    hello,
+    "",
+    `Estamos juntando para ${input.title}. Tu parte es de ${input.amount}.`,
+    "Cuando puedas, abre el cobro y págala con CoDi desde tu banco. Sin prisa.",
+    "",
+    input.link,
+  ];
+  if (input.demo) lines.push("", "Es una prueba de Nahualdi, así que todavía no hay que pagar.");
+  lines.push("", "Gracias por sumarte.");
+  return lines.join("\n");
+}
+
 export function xpFor(cents: number): number {
   return Math.max(8, Math.min(40, Math.round(Math.sqrt(cents / 100) * 4)));
 }
