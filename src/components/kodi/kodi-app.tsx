@@ -12,6 +12,7 @@ type Tab = "cobrar" | "enviar" | "vaquita" | "reto" | "dudas";
 type DataMode = "off" | "slow" | "save" | "full";
 
 const field = "mt-1 w-full rounded-xl border border-line bg-bg px-3 py-3 text-base";
+const moneyField = "w-full rounded-xl border border-line bg-bg py-3 pr-3 pl-7 text-base";
 const primary = "inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-4 font-semibold text-ink disabled:opacity-50";
 const ghost = "inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-4 disabled:opacity-50";
 
@@ -384,7 +385,7 @@ export function KodiApp() {
       {dataMode === "slow" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles lentos. Revisamos el pago cada 16 segundos.</p>}
       {dataMode === "save" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles. Revisamos el pago cada 10 segundos para gastar menos.</p>}
       {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
-      <header className="grid grid-cols-2 items-center gap-3">
+      <header className="grid grid-cols-2 items-center gap-3 lg:max-w-[42rem] lg:grid-cols-[minmax(0,24rem)_16rem]">
         <div>
           <p className="text-xs font-semibold tracking-widest text-gold">NAHUALDI</p>
           <h1 className="font-display text-3xl">{petName}</h1>
@@ -422,14 +423,14 @@ export function KodiApp() {
             <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const cents = pesosToCents(amountIn); if (cents == null) return setError("Escribe un monto, como 85."); void openCharge({ amountCents: cents, concept: conceptIn, counterparty: whoIn, vaquitaId: null, forceDemo: !sessionLive }); }}>
               <h2 className="font-display text-2xl">Cobrar</h2>
               <p className="text-sm text-muted">Sale un QR de CoDi. Cuando paguen, tu mascota lo recibe y te enseña el ticket.</p>
-              <label className="text-sm">Monto<input className={field} inputMode="decimal" value={amountIn} onChange={(e) => setAmountIn(e.target.value)} /></label>
+              <label className="text-sm">Monto<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={amountIn} onChange={(e) => setAmountIn(e.target.value)} /></span></label>
               <label className="text-sm">Por qué<input className={field} value={conceptIn} onChange={(e) => setConceptIn(e.target.value)} /></label>
               <label className="text-sm">Quién paga<input className={field} value={whoIn} onChange={(e) => setWhoIn(e.target.value)} /></label>
               {error && <p className="text-sm text-gold">{error}</p>}
               <button className={primary} disabled={busy}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Sacar QR de prueba"}</button>
               {openQr && (
                 <div className="grid gap-2">
-                  <img src={openQr.qrDataUrl} alt="QR de cobro" className="mx-auto w-40 rounded-xl bg-fg p-2" />
+                  <img src={openQr.qrDataUrl} alt="QR de cobro" className="mx-auto w-[10rem] rounded-xl bg-fg p-2" />
                   <p className="text-sm">Ref {openQr.numRef} · {money(openQr.amountCents)}</p>
                   {openQr.mode === "demo" && (
                     <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: openQr.counterparty, numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: openQr.vaquitaId, direction: "in" }); setOpenQr(null); }}>
@@ -466,7 +467,7 @@ export function KodiApp() {
             }}>
               <h2 className="font-display text-2xl">Enviar</h2>
               <p className="text-sm text-muted">No sacamos dinero de tu cuenta. Le llega un aviso CoDi para que pague desde su banco, y un QR por si prefiere escanear.</p>
-              <label className="text-sm">Monto<input className={field} inputMode="decimal" value={amountOut} onChange={(e) => setAmountOut(e.target.value)} /></label>
+              <label className="text-sm">Monto<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={amountOut} onChange={(e) => setAmountOut(e.target.value)} /></span></label>
               <label className="text-sm">Por qué<input className={field} value={conceptOut} onChange={(e) => setConceptOut(e.target.value)} /></label>
               <label className="text-sm">A quién<input className={field} value={whoOut} onChange={(e) => setWhoOut(e.target.value)} /></label>
               <label className="text-sm">Su celular<input className={field} inputMode="tel" value={phoneOut} onChange={(e) => setPhoneOut(e.target.value)} /></label>
@@ -476,7 +477,7 @@ export function KodiApp() {
                 <div className="grid gap-2">
                   <p className="text-sm">Aviso para {sent.phone}. Ref {sent.numRef}.</p>
                   <button type="button" className={ghost} onClick={() => setShowSentQr((v) => !v)}>{showSentQr ? "Ocultar QR" : "Ver el QR que se envía"}</button>
-                  {showSentQr && <img src={sent.qrDataUrl} alt="QR para escanear" className="mx-auto w-36 rounded-xl bg-fg p-2" />}
+                  {showSentQr && <img src={sent.qrDataUrl} alt="QR para escanear" className="mx-auto w-[9rem] rounded-xl bg-fg p-2" />}
                   {sent.mode === "demo" && (
                     <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: sent.amountCents, concept: sent.concept, counterparty: sent.who, numRef: sent.numRef, source: "demo", qrId: sent.id, vaquitaId: null, direction: "in" }); setSent(null); }}>
                       Hacer como que ya pagó
@@ -492,8 +493,8 @@ export function KodiApp() {
                 <h2 className="font-display text-2xl">Vaquita</h2>
                 <p className="text-sm text-muted">Manda el cobro por WhatsApp. Aquí ves si esa parte ya cayó.</p>
                 <label className="text-sm">Para qué<input className={field} value={vaquitaTitle} onChange={(e) => setVaquitaTitle(e.target.value)} /></label>
-                <label className="text-sm">Meta<input className={field} inputMode="decimal" value={vaquitaGoal} onChange={(e) => setVaquitaGoal(e.target.value)} /></label>
-                <label className="text-sm">Parte de cada quien<input className={field} inputMode="decimal" value={vaquitaShare} onChange={(e) => setVaquitaShare(e.target.value)} /></label>
+                <label className="text-sm">Meta<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={vaquitaGoal} onChange={(e) => setVaquitaGoal(e.target.value)} /></span></label>
+                <label className="text-sm">Parte de cada quien<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={vaquitaShare} onChange={(e) => setVaquitaShare(e.target.value)} /></span></label>
                 {error && <p className="text-sm text-gold">{error}</p>}
                 <button className={primary}>Armar la vaquita</button>
               </form>
@@ -590,14 +591,14 @@ export function KodiApp() {
       </button>
       {battle && receipt && (
         <div className="fixed inset-0 z-40 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Resultado del combate">
-          <div className="w-full max-w-md rounded-3xl border border-line bg-surface p-4">
+          <div className="w-full max-w-[28rem] rounded-3xl border border-line bg-surface p-4">
             <BattlePlay battle={battle} paid={{ title: receipt.source === "pey" ? "Ya cayó el pago" : receipt.source === "aviso" ? "Avisó que ya pagó" : "De prueba. Nadie pagó", amount: money(receipt.amountCents), detail: `${receipt.concept} · ref ${receipt.numRef}` }} onClose={() => setBattle(null)} />
           </div>
         </div>
       )}
       {printerHelp && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true">
-          <div className="grid w-full max-w-sm gap-3 rounded-3xl border border-line bg-surface p-4">
+          <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4">
             <h2 className="font-display text-2xl">No se pudo conectar la impresora</h2>
             <ol className="grid gap-1 text-sm text-muted">
               <li>1. Prende la impresora y conéctala al mismo Wi-Fi.</li>
