@@ -183,7 +183,8 @@ export function inviteSettled(invite: { numRef: string; name: string }, contribu
 }
 
 export function xpFor(cents: number): number {
-  if (!Number.isFinite(cents) || cents < 100) return 0;
+  if (!Number.isFinite(cents) || cents < 1) return 0;
+  if (cents < 100) return 1;
   return Math.max(8, Math.min(40, Math.round(Math.sqrt(cents / 100) * 4)));
 }
 

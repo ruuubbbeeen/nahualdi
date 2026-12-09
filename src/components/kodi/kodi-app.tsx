@@ -875,6 +875,15 @@ export function KodiApp() {
               <label className="text-sm">Quién paga<input className={field} maxLength={40} value={whoIn} onChange={(e) => setWhoIn(e.target.value)} /></label>
               {error && <p className="text-sm text-gold">{error}</p>}
               <button className={primary + (showTour && TOUR[tourStep]?.show === "form" ? " ring-2 ring-offset-2 ring-offset-surface ring-gold" : "")} disabled={busy || showTour} aria-busy={busy}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Cobrar"}</button>
+              {sessionLive && <button type="button" className={ghost} disabled={busy || showTour} onClick={() => {
+                const concept = fieldText(conceptIn) ?? "Prueba";
+                const who = fieldText(whoIn) ?? "Prueba";
+                setAmountIn("0.01");
+                if (!fieldText(conceptIn)) setConceptIn(concept);
+                if (!fieldText(whoIn)) setWhoIn(who);
+                setError(null);
+                void openCharge({ amountCents: 1, concept, counterparty: who, vaquitaId: null, forceDemo: false });
+              }}>Probar $0.01 MXN</button>}
               {sessionLive && pendingCards.some((row) => !movements.some((m) => m.direction === "in" && m.numRef === row.numRef)) && (
                 <ul className="grid gap-2 lg:hidden">
                   {pendingCards.filter((row) => !movements.some((m) => m.direction === "in" && m.numRef === row.numRef)).map((row) => (
