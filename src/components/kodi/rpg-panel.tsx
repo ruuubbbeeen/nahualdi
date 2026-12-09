@@ -58,7 +58,7 @@ export function RpgPanel() {
         </div>
         <div className="flex h-full flex-col items-center gap-3 rounded-2xl border border-line bg-bg p-3 text-center">
           <div className={"pet-gif pet-gif-lg aspect-square is-" + pet.type + " is-on"}>
-            <img src={pet.photo} alt="" width={208} height={208} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-contain" />
+            <img src={pet.photo} alt="" width={208} height={208} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-cover" />
           </div>
           <p className="text-sm font-semibold">{pet.name}</p>
           <img src={foe.photo} alt="" width={112} height={112} loading="lazy" decoding="async" className="aspect-square w-28 rounded-2xl object-contain" />
@@ -112,7 +112,7 @@ export function BattlePlay({ battle, paid, onClose, hideClose }: { battle: Battl
     <div className="grid gap-3">
       <div className="grid grid-cols-2 items-center gap-3">
         <div className={"pet-gif pet-gif-lg aspect-square is-on " + glowClass(won ? battle.petPhoto : battle.foePhoto)}>
-          <img src={won ? battle.petPhoto : battle.foePhoto} alt="" width={160} height={160} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-contain" />
+          <img src={won ? battle.petPhoto : battle.foePhoto} alt="" width={160} height={160} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-cover" />
         </div>
         <div>
           <p className="text-xs font-semibold tracking-widest text-gold">{won ? "GANÓ" : "GANÓ EL RIVAL"}</p>

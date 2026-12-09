@@ -630,7 +630,7 @@ export function KodiApp() {
             <li key={option.id}>
               <button type="button" className={"grid w-full grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3 rounded-2xl border px-2 py-2 text-left transition duration-300 " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
                 <span className={"pet-gif aspect-square is-" + option.type + (draftId === option.id ? " is-on" : "")}>
-                  <img src={option.photo} alt="" width={160} height={160} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-contain" />
+                  <img src={option.photo} alt="" width={160} height={160} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-cover" />
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold">{option.name}</span>
@@ -726,7 +726,7 @@ export function KodiApp() {
           <p className="mt-2 text-xs text-muted">Entró {money(sum.inn)} · Salió {money(sum.out)} · {xp} XP</p>
         </div>
         <div className={"pet-gif pet-gif-lg aspect-square justify-self-end is-" + pet.type + " is-on"}>
-          <img src={pet.photo} alt="" width={320} height={320} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-contain" />
+          <img src={pet.photo} alt="" width={320} height={320} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-cover" />
         </div>
       </header>
       {watch && <p className="text-sm text-gold">{payState === "paid" ? "Ya cayó el pago." : payState === "expired" ? "Este QR ya venció. Si nadie pagó, arma otro." : payState === "pending" ? "Todavía no pagan. Seguimos revisando." : payTries > 0 ? `Sin respuesta. Reintento ${payTries}.` : "Revisando con CoDi…"}</p>}
