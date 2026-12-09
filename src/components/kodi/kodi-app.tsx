@@ -133,6 +133,7 @@ export function KodiApp() {
   const [inviteDraft, setInviteDraft] = useState<Record<string, { name: string; phone: string }>>({});
   const [calm, setCalm] = useState(false);
   const [grc, setGrc] = useState(false);
+  const [ip, setIp] = useState(false);
   const [resetAsk, setResetAsk] = useState(false);
   const [wipeAsk, setWipeAsk] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -815,9 +816,13 @@ export function KodiApp() {
         >
           Demo
         </button>
-        <p className="text-xs text-muted">Equipo dunfunk.</p>
-        <button type="button" className={ghost + " min-h-9"} onClick={() => setGrc(true)}>Aviso de privacidad</button>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className={primary + " w-full px-3 text-center text-xs leading-tight"} onClick={() => setGrc(true)}>Aviso de privacidad y controles de tu cuenta</button>
+          <button type="button" className={primary + " w-full px-3 text-center text-xs leading-tight"} onClick={() => setIp(true)}>Propiedad intelectual y autoría</button>
+        </div>
+        <p className="text-center text-xs text-muted">Equipo dunfunk.</p>
         {grc && <GrcNotice onClose={() => setGrc(false)} />}
+        {ip && <IpNotice onClose={() => setIp(false)} />}
       </main>
       </>
     );
@@ -1220,11 +1225,15 @@ export function KodiApp() {
         </div>
         )}
       </section>
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="mx-auto grid w-full max-w-lg gap-2">
       <button type="button" className={ghost} onClick={() => setResetAsk(true)}>
         Volver al inicio
       </button>
-      <button type="button" className={ghost} onClick={() => setGrc(true)}>Aviso de privacidad</button>
+      <div className="grid grid-cols-2 gap-2">
+      <button type="button" className={primary + " w-full px-3 text-center text-xs leading-tight"} onClick={() => setGrc(true)}>Aviso de privacidad y controles de tu cuenta</button>
+      <button type="button" className={primary + " w-full px-3 text-center text-xs leading-tight"} onClick={() => setIp(true)}>Propiedad intelectual y autoría</button>
+      </div>
+      <p className="text-center text-xs text-muted">Equipo dunfunk.</p>
       </div>
       {showTour && TOUR[tourStep] && (
         <div className="fixed inset-x-0 bottom-0 z-[70] p-3">
@@ -1240,6 +1249,7 @@ export function KodiApp() {
         </div>
       )}
       {grc && <GrcNotice onClose={() => setGrc(false)} />}
+      {ip && <IpNotice onClose={() => setIp(false)} />}
       {openQr && !openQr.vaquitaId && (
         <div className={"fixed inset-0 z-50 grid bg-bg/80 p-4 " + (showTour && TOUR[tourStep]?.show === "qr" ? "items-start justify-center overflow-auto pt-4 pb-48" : "place-items-center")} role="dialog" aria-modal="true" aria-label="QR de cobro">
           <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4 text-center">
@@ -1353,6 +1363,7 @@ export function KodiApp() {
               setTab("cobrar");
               setBusy(false);
               setGrc(false);
+              setIp(false);
               writeSessionDemo(false);
               void clearPeyKey({ data: {} });
               useKodi.getState().reopenPick();
@@ -1526,6 +1537,23 @@ function GrcNotice({ onClose }: { onClose: () => void }) {
           <p>Además de escribirnos a nuestro correo para ejercer tus derechos ARCO, tienes el control directo en tu pantalla: puedes borrar el historial de pagos o volver al inicio en cualquier momento para limpiar todos los datos de esta sesión.</p>
         </div>
         <p className="text-muted">Este aviso cumple con la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (vigente desde el 21 de marzo de 2025). Los pagos mediante CoDi son operados por Banco de México a través de Pey; Nahualdini no actúa como banco ni como institución de fondos de pago electrónico.</p>
+        </div>
+        <button type="button" className={primary} onClick={onClose}>Cerrar</button>
+      </div>
+    </div>
+  );
+}
+
+function IpNotice({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Propiedad intelectual y autoría">
+      <div className="grid max-h-[80vh] w-full max-w-[28rem] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden rounded-3xl border border-line bg-surface p-4 text-sm">
+        <h2 className="font-display text-2xl">Aviso de Propiedad Intelectual y Autoría</h2>
+        <div className="grid min-h-0 gap-3 overflow-auto text-justify">
+          <p className="font-semibold">© 2026 Rubén Muñoz Ramírez / Equipo dunfunk. Todos los derechos reservados.</p>
+          <p>Nahualdini, su código fuente, arquitectura de software, diseño de interfaz (UI/UX), textos, mecánicas de gamificación, conceptos visuales y los personajes originales Korilotl, Elxidotl y Cacaolotl son creaciones intelectuales originales desarrolladas por Rubén Muñoz Ramírez (Equipo dunfunk), con fecha de creación y primera divulgación pública en diciembre de 2026.</p>
+          <p>Esta obra se encuentra protegida por la Ley Federal del Derecho de Autor de los Estados Unidos Mexicanos y los tratados internacionales aplicables en materia de propiedad intelectual. Queda estrictamente prohibida su reproducción total o parcial, copia, ingeniería inversa, distribución, modificación o explotación comercial sin la autorización previa y por escrito de su autor.</p>
+          <p>Las marcas CoDi® (Banco de México) y Pey® pertenecen a sus respectivos titulares y se mencionan únicamente con fines de integración técnica.</p>
         </div>
         <button type="button" className={primary} onClick={onClose}>Cerrar</button>
       </div>
