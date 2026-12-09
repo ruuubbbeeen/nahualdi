@@ -47,15 +47,14 @@ export async function findCharge(qrId: string, numRef: string, amountCents: numb
     order by case when id = ${qrId} then 0 else 1 end, created_ms desc
     limit 5`;
   const exact = rows.find((row) => row.id === qrId);
-  const near = (cents: number) => amountCents == null || amountMatches(amountCents, Number(cents));
+  const near = (cents: number) => amountCents != null && amountMatches(amountCents, Number(cents));
   if (exact) {
     if (!near(exact.amount_cents)) return null;
     return { id: exact.id, merchantHash: exact.merchant_hash, amountCents: Number(exact.amount_cents), numRef: exact.num_ref };
   }
   const hits = rows.filter((row) => near(row.amount_cents));
-  if (new Set(hits.map((row) => row.merchant_hash)).size !== 1) return null;
+  if (hits.length !== 1) return null;
   const byAmount = hits[0];
-  if (!byAmount) return null;
   return { id: byAmount.id, merchantHash: byAmount.merchant_hash, amountCents: Number(byAmount.amount_cents), numRef: byAmount.num_ref };
 }
 

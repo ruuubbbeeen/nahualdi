@@ -26,7 +26,7 @@ export type PollResult = {
 };
 
 function cleanConcept(raw: string): string {
-  return raw.replace(/[\u0000-\u001F]/g, "").trim().slice(0, 40) || "Cobro";
+  return raw.replace(/[\u0000-\u001F<>]/g, "").trim().slice(0, 40) || "Cobro";
 }
 
 function validNonce(value: unknown): string | null {
@@ -51,14 +51,18 @@ async function expectedAmount(merchant: string, qrId: string, numRef: string): P
   const key = `${merchant}:${qrId}:${numRef}`;
   const now = Date.now();
   const hit = expectedCache.get(key);
-  if (hit && now - hit.at < 15_000) return hit.cents;
+  if (hit?.cents != null && now - hit.at < 20 * 60_000) return hit.cents;
   try {
     const cents = (await ownedCharge(merchant, qrId, numRef))?.amountCents ?? null;
-    rememberExpected(key, cents, now);
-    return cents;
+    if (cents != null) rememberExpected(key, cents, now);
+    return cents ?? hit?.cents ?? null;
   } catch {
-    return null;
+    return hit?.cents ?? null;
   }
+}
+
+function pinExpected(merchant: string, qrId: string, numRef: string, cents: number) {
+  rememberExpected(`${merchant}:${qrId}:${numRef}`, cents, Date.now());
 }
 
 function sameAmount(paid: number, expected: number): boolean {
@@ -98,7 +102,21 @@ export const savePeyKey = createServerFn({ method: "POST" })
     if (!(await allowDurable(clientBucket("llave"), 8, 10 * 60_000))) return { ok: false as const, error: "Demasiados intentos. Espera un momento." };
     const key = String(data?.key ?? "").trim();
     if (key.length < 12 || key.length > 200 || /[\s;,]/.test(key)) return { ok: false as const, error: "Esa llave se ve incompleta." };
-    await writeSealedPeyCookie(key, 60 * 60 * 12);
+    try {
+      const probe = await peyFetch("https://api.pey.mx/transaction/api-key", {
+        method: "GET",
+        headers: { Accept: "application/json", Authorization: `Bearer ${key}` },
+      });
+      if (probe.status === 401 || probe.status === 403) return { ok: false as const, error: "Pey no aceptó esa llave. Revísala en el portal." };
+      if (!probe.ok && probe.status !== 429) return { ok: false as const, error: "Pey no contestó. Inténtalo en un momento." };
+    } catch {
+      return { ok: false as const, error: "No pude hablar con Pey. Revisa tu internet e inténtalo otra vez." };
+    }
+    try {
+      await writeSealedPeyCookie(key, 60 * 60 * 12);
+    } catch {
+      return { ok: false as const, error: "No pude guardar la llave. En el servidor faltan la base o el secreto." };
+    }
     return { ok: true as const };
   });
 
@@ -204,8 +222,12 @@ export const createCodiQr = createServerFn({ method: "POST" })
       });
       const body = (await res.json()) as { id?: string; qrString?: string; qr?: string; message?: string };
       const qrString = body.qrString || body.qr || "";
-      if (!res.ok || !qrString || !body.id) return { ok: false, error: "Pey no armó el QR. Revisa la llave." };
+      if (!res.ok || !qrString || !body.id) {
+        const message = String(body.message ?? "").replace(/[\u0000-\u001F]/g, "").trim().slice(0, 140);
+        return { ok: false, error: message || "Pey no armó el QR. Revisa la llave y que tu cuenta CoDi esté activa." };
+      }
       const id = body.id.slice(0, 80);
+      pinExpected(merchantHash(key), id, numRef, amountCents);
       await keepCharge({ id, key, kind: "qr", numRef, amountCents, concept });
       return { ok: true, mode: "live", id, qrDataUrl: await drawQr(qrString), numRef, concept, amountCents };
     } catch {
@@ -220,7 +242,7 @@ export const sendCodiPush = createServerFn({ method: "POST" })
     const phone = String(data?.phone ?? "").replace(/\D/g, "").slice(-10);
     const numRef = String(data?.numRef ?? "").replace(/\D/g, "");
     const nonce = validNonce(data?.nonce);
-    if (!Number.isInteger(amountCents) || amountCents < 100 || amountCents > 10_000_000 || !/^\d{10}$/.test(phone) || !/^\d{1,7}$/.test(numRef) || !nonce) {
+    if (!Number.isInteger(amountCents) || amountCents < 100 || amountCents > 10_000_000 || !/^[2-9]\d{9}$/.test(phone) || !/^\d{1,7}$/.test(numRef) || !nonce) {
       return { ok: false, error: "Revisa el monto y el celular." };
     }
     if (!(await allowDurable(clientBucket("aviso"), 20, 10 * 60_000))) return { ok: false, error: "Demasiados avisos. Espera un momento." };
@@ -245,9 +267,13 @@ export const sendCodiPush = createServerFn({ method: "POST" })
         headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${key}` },
         body: JSON.stringify({ amount: Number((amountCents / 100).toFixed(2)), concept, phoneNumber: phone, expiration: 900, numRef }),
       });
-      const body = (await res.json()) as { transactionId?: string; codiId?: string };
-      if (!res.ok || !body.transactionId) return { ok: false, error: "Pey no mandó el aviso. Revisa el celular." };
+      const body = (await res.json()) as { transactionId?: string; codiId?: string; message?: string };
+      if (!res.ok || !body.transactionId) {
+        const message = String(body.message ?? "").replace(/[\u0000-\u001F]/g, "").trim().slice(0, 140);
+        return { ok: false, error: message || "Pey no mandó el aviso. Revisa el celular y que tu cuenta CoDi esté activa." };
+      }
       const id = body.transactionId.slice(0, 80);
+      pinExpected(merchantHash(key), id, numRef, amountCents);
       await keepCharge({ id, key, kind: "push", numRef, amountCents, concept });
       return { ok: true, mode: "live", id, codiId: body.codiId ?? null, phone, numRef, concept, amountCents };
     } catch {

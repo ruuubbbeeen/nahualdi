@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { getRequest, setCookie } from "@tanstack/react-start/server";
-import { getSql } from "@/lib/db";
+import { dbSource, getSql } from "@/lib/db";
 import { isWorkspacePreview } from "@/lib/env.server";
 import { merchantHash } from "@/lib/kodi/inbox.server";
 import { audit, claimLink, noteVaquita } from "@/lib/kodi/ledger";
@@ -195,9 +195,11 @@ export async function linkSecret(): Promise<string> {
   if (g.__kodiLinkSecret) return g.__kodiLinkSecret;
   const fromEnv = process.env.NAHUALDI_LINK_SECRET?.trim();
   if (fromEnv) {
+    if (fromEnv.length < 32) throw new Error("NAHUALDI_LINK_SECRET corto");
     g.__kodiLinkSecret = fromEnv;
     return fromEnv;
   }
+  if (!isWorkspacePreview() && dbSource !== "neon") throw new Error("Falta DATABASE_URL");
   const sql = await getSql();
   const rows = await sql<{ secret: string }>`select secret from kodi_link_secret where id = 1`;
   if (rows[0]?.secret) {

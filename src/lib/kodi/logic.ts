@@ -66,6 +66,17 @@ export function pesosToCents(raw: string): number | null {
   return cents;
 }
 
+export function fieldText(raw: string, max = 40): string | null {
+  const text = String(raw ?? "").replace(/[\u0000-\u001F<>]/g, "").trim().slice(0, max);
+  if (text.length < 2) return null;
+  return text;
+}
+
+export function fieldPhone(raw: string): string | null {
+  const digits = String(raw ?? "").replace(/\D/g, "").slice(-10);
+  return /^[2-9]\d{9}$/.test(digits) ? digits : null;
+}
+
 export function makeRef(): string {
   return String(Math.floor(1000000 + Math.random() * 9000000));
 }

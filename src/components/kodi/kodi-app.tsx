@@ -2,23 +2,23 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, QrCode, Send, Swords, Users } from "lucide-react";
 import { BattlePlay, RpgPanel } from "@/components/kodi/rpg-panel";
 import { TOPICS } from "@/lib/kodi/faq";
-import { chargeNote, inviteSettled, makeRef, money, pesosToCents, sourceLabel, stageFor, ticketNote, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
+import { chargeNote, fieldPhone, fieldText, inviteSettled, makeRef, money, pesosToCents, sourceLabel, stageFor, ticketNote, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
 import { PETS, petById, type SpeciesId, type TypeId } from "@/lib/kodi/pets";
-import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, savePeyWebhook, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge, webhookStatus } from "@/lib/kodi/server";
+import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
 import { type BattleReport } from "@/lib/kodi/rpg";
 import { readPendingCharges, readSessionDemo, useKodi, writePendingCharges, writeSessionDemo, type ReceiveInput } from "@/lib/kodi/store";
 
 type Tab = "cobrar" | "enviar" | "vaquita" | "reto" | "dudas";
 
 const TOUR: { tab: Tab; title: string; body: string; show: "form" | "qr" | "battle" | "receipt" | "look" }[] = [
-  { tab: "cobrar", show: "form", title: "Cobrar", body: "Este botón arma el QR. Vamos a hacerlo con $1.00 de prueba: nadie paga y de tu cuenta no sale nada." },
-  { tab: "cobrar", show: "qr", title: "La ventana del QR", body: "Así se lo enseñas a quien paga. Este es de prueba, no es un cobro de verdad. El de la llave se ve igual, pero sí entra al banco." },
-  { tab: "cobrar", show: "battle", title: "Cuando cae el pago", body: "Tu mascota combate sola. Si gana, deja monedas y un consejo financiero. El peso de prueba no se movió." },
-  { tab: "cobrar", show: "receipt", title: "Comprobantes", body: "El cobro queda en esta tarjeta: quién pagó y la referencia. Desde aquí lo imprimes o lo mandas por WhatsApp, con la imagen." },
-  { tab: "enviar", show: "look", title: "Enviar", body: "Este aviso tampoco saca dinero. Llenas monto, motivo, nombre y celular. Le llega el recado y ves si ya pagó." },
-  { tab: "vaquita", show: "look", title: "Vaquita", body: "Aquí juntas un gasto. Pones la meta y la parte de cada quien, pagas la tuya y les mandas la suya a los demás." },
-  { tab: "reto", show: "look", title: "Batalla", body: "Antes de cobrar eliges uno de estos tres ataques. Uno le gana a otro, como piedra, papel o tijera. El combate no toca tu dinero." },
-  { tab: "dudas", show: "look", title: "Si te atoras", body: "Las preguntas están aquí. El cobro de prueba se borra al terminar, para que tu caja quede limpia. Ya puedes usarla." },
+  { tab: "cobrar", show: "form", title: "Así cobras", body: "Con este botón sale el QR. Lo probamos con $1.00. Nadie paga y de tu cuenta no sale nada." },
+  { tab: "cobrar", show: "qr", title: "Tu QR para cobrar", body: "Esta ventana es la que ve quien paga. Es una transacción del tutorial. Con tu llave se ve igual y el dinero sí llega a tu banco." },
+  { tab: "cobrar", show: "battle", title: "Tu mascota lo recibe y tiene una batalla", body: "Cuando cae el pago, tu mascota tiene una batalla contra un enemigo. Si gana, te deja monedas para sorteos por usar la app y un consejo financiero para cuidarte." },
+  { tab: "cobrar", show: "receipt", title: "Tu comprobante", body: "El cobro se queda en esta tarjeta. Ves quién pagó y la referencia. Lo puedes imprimir o mandar por WhatsApp." },
+  { tab: "enviar", show: "look", title: "Envía un cobro", body: "Pones cuánto, por qué y su celular. Le llega el aviso del cobro y aquí ves si ya pagó." },
+  { tab: "vaquita", show: "look", title: "La vaquita", body: "Para un gasto entre varios. Pones la meta y la parte de cada quien. Tú pagas la tuya y les mandas la suya." },
+  { tab: "reto", show: "look", title: "La batalla", body: "Cuando cobras, usa uno de los ataques disponibles. Sirve como piedra, papel o tijera. Si ganas, obtienes monedas que puedes utilizar en nuestros sorteos para ganar premios." },
+  { tab: "dudas", show: "look", title: "¿Te quedó una duda?", body: "Las respuestas están aquí. El cobro de prueba se borra al terminar. Ya puedes usarla." },
 ];
 type DataMode = "off" | "slow" | "save" | "full";
 
@@ -51,11 +51,12 @@ export function KodiApp() {
   const created = useKodi((s) => s.created);
   const xp = useKodi((s) => s.xp);
   const movements = useKodi((s) => s.movements);
+  const archive = useKodi((s) => s.archive);
   const envios = useKodi((s) => s.envios);
   const vaquitas = useKodi((s) => s.vaquitas);
   const lastLine = useKodi((s) => s.lastLine);
   const lastBattle = useKodi((s) => s.lastBattle);
-  const guided = useKodi((s) => s.guided);
+  const tourSeen = useKodi((s) => s.tourSeen);
   const [tab, setTab] = useState<Tab>("cobrar");
   const [doubt, setDoubt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,8 +80,8 @@ export function KodiApp() {
   const [sent, setSent] = useState<{ id: string; qrDataUrl: string; amountCents: number; concept: string; who: string; numRef: string; phone: string; mode: "demo" | "live" } | null>(null);
   const [envioQr, setEnvioQr] = useState<Record<string, { id: string; qrDataUrl: string; mode: "demo" | "live" }>>({});
   const [openEnvioQr, setOpenEnvioQr] = useState<string | null>(null);
-  const [watch, setWatch] = useState<{ qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null } | null>(null);
-  const [payState, setPayState] = useState<"wait" | "pending" | "paid">("wait");
+  const [watch, setWatch] = useState<{ qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null; until: number } | null>(null);
+  const [payState, setPayState] = useState<"wait" | "pending" | "paid" | "expired">("wait");
   const [payTries, setPayTries] = useState(0);
   const [battle, setBattle] = useState<BattleReport | null>(null);
   const [receipt, setReceipt] = useState<{ direction: Direction; amountCents: number; concept: string; counterparty: string; source: Source; numRef: string } | null>(null);
@@ -95,24 +96,23 @@ export function KodiApp() {
   const [calm, setCalm] = useState(false);
   const [grc, setGrc] = useState(false);
   const [resetAsk, setResetAsk] = useState(false);
+  const [wipeAsk, setWipeAsk] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [moneyWarn, setMoneyWarn] = useState(false);
   const [tourStep, setTourStep] = useState(0);
   const practiceRef = useRef("");
-  const [hookUrl, setHookUrl] = useState("");
-  const [hookReady, setHookReady] = useState(false);
-  const [hookLocked, setHookLocked] = useState(false);
-  const [hookDraft, setHookDraft] = useState("");
-  const [hookNote, setHookNote] = useState<string | null>(null);
   const [vaquitaFocus, setVaquitaFocus] = useState<string | null>(null);
   const vaquitaOpen = useRef(false);
   const heldBattle = useRef<BattleReport | null>(null);
-  const liveQueue = useRef<{ qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null }[]>([]);
+  const liveQueue = useRef<{ qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null; until: number }[]>([]);
   vaquitaOpen.current = vaquitaFocus != null;
 
   function armWatch(next: { qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null }) {
-    liveQueue.current = [next, ...liveQueue.current.filter((row) => row.numRef !== next.numRef)].slice(0, 8);
+    const row = { ...next, until: Date.now() + 15 * 60 * 1000 };
+    liveQueue.current = [row, ...liveQueue.current.filter((item) => item.numRef !== next.numRef)].slice(0, 8);
     writePendingCharges(liveQueue.current);
-    setWatch(next);
+    setLinkNote(null);
+    setWatch(row);
   }
 
   function dropWatch(numRef: string) {
@@ -153,20 +153,16 @@ export function KodiApp() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!sessionLive && !asDemo) return;
-    void webhookStatus({ data: {} }).then((row) => {
-      setHookUrl(row.url);
-      setHookReady(row.ready);
-      setHookLocked(row.locked);
-    }).catch(() => {});
-  }, [sessionLive, asDemo]);
-
-  const showTour = booted && created && (sessionLive || asDemo) && !guided;
+  const showTour = booted && created && (sessionLive || asDemo) && tourSeen < 2;
   useEffect(() => {
     if (!showTour) return;
     setTab(TOUR[tourStep]?.tab ?? "cobrar");
   }, [showTour, tourStep]);
+  useEffect(() => {
+    if (!booted || showTour) return;
+    useKodi.getState().dropPractice();
+    setPickedId(null);
+  }, [booted, showTour]);
 
   useEffect(() => {
     const sync = () => {
@@ -302,7 +298,18 @@ export function KodiApp() {
         timer = window.setTimeout(tick, 2000);
         return;
       }
-      const pending = liveQueue.current.length > 0 ? liveQueue.current.slice() : [watch];
+      const now = Date.now();
+      const pending = (liveQueue.current.length > 0 ? liveQueue.current.slice() : [watch]).filter((item) => {
+        if (item.until > now) return true;
+        dropWatch(item.numRef);
+        if (openQr?.numRef === item.numRef) setOpenQr(null);
+        return false;
+      });
+      if (pending.length === 0) {
+        setPayState("expired");
+        setLinkNote("Este QR ya venció. Si nadie pagó, arma otro.");
+        return;
+      }
       void Promise.all(
         pending.map((item) =>
           syncCodiCharge({ data: { qrId: item.qrId, numRef: item.numRef } })
@@ -402,7 +409,7 @@ export function KodiApp() {
   }
 
   function endTour() {
-    if (practiceRef.current) useKodi.getState().dropPractice(practiceRef.current);
+    useKodi.getState().dropPractice();
     practiceRef.current = "";
     setOpenQr(null);
     setBattle(null);
@@ -659,7 +666,7 @@ export function KodiApp() {
           </div>
         </div>
       </header>
-      {watch && <p className="text-sm text-gold">{payState === "paid" ? "Ya cayó el pago." : payState === "pending" ? "Todavía no pagan. Seguimos revisando." : payTries > 0 ? `Sin respuesta. Reintento ${payTries}.` : "Revisando con CoDi…"}</p>}
+      {watch && <p className="text-sm text-gold">{payState === "paid" ? "Ya cayó el pago." : payState === "expired" ? "Este QR ya venció. Si nadie pagó, arma otro." : payState === "pending" ? "Todavía no pagan. Seguimos revisando." : payTries > 0 ? `Sin respuesta. Reintento ${payTries}.` : "Revisando con CoDi…"}</p>}
       <div className="grid grid-cols-5 gap-1.5" role="tablist">
         {([
           ["cobrar", "Cobrar", QrCode],
@@ -677,12 +684,12 @@ export function KodiApp() {
       <section className={"grid gap-4" + (tab === "cobrar" || tab === "vaquita" ? " lg:grid-cols-2" : "")}>
         <div className="rounded-3xl border border-line bg-surface p-4">
           {tab === "cobrar" && (
-            <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const cents = readMoney(amountIn); if (cents == null) return; void openCharge({ amountCents: cents, concept: conceptIn, counterparty: whoIn, vaquitaId: null, forceDemo: !sessionLive }); }}>
+            <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const cents = readMoney(amountIn); const concept = fieldText(conceptIn); const who = fieldText(whoIn); if (cents == null) return; if (!concept) return setError("Escribe para qué es el cobro, aunque sea en dos palabras."); if (!who) return setError("Escribe quién paga."); setError(null); void openCharge({ amountCents: cents, concept, counterparty: who, vaquitaId: null, forceDemo: !sessionLive }); }}>
               <h2 className="font-display text-2xl">Cobrar</h2>
               <p className="text-justify text-sm text-muted">Escribe cuánto es y por qué. Enseñale el QR a quien paga y lo cubre desde su banco. Cuando caiga, tu mascota lo recibe, te deja el ticket y sale a combatir.</p>
               <label className="text-sm">Monto en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={amountIn} onChange={(e) => setAmountIn(e.target.value)} onBlur={() => setAmountIn(withCents(amountIn))} /></span></label>
-              <label className="text-sm">Por qué<input className={field} value={conceptIn} onChange={(e) => setConceptIn(e.target.value)} /></label>
-              <label className="text-sm">Quién paga<input className={field} value={whoIn} onChange={(e) => setWhoIn(e.target.value)} /></label>
+              <label className="text-sm">Por qué<input className={field} maxLength={40} value={conceptIn} onChange={(e) => setConceptIn(e.target.value)} /></label>
+              <label className="text-sm">Quién paga<input className={field} maxLength={40} value={whoIn} onChange={(e) => setWhoIn(e.target.value)} /></label>
               {error && <p className="text-sm text-gold">{error}</p>}
               <button className={primary + (showTour && TOUR[tourStep]?.show === "form" ? " ring-2 ring-offset-2 ring-offset-surface ring-gold" : "")} disabled={busy || showTour}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Cobrar"}</button>
             </form>
@@ -692,9 +699,13 @@ export function KodiApp() {
             <form className="grid gap-3" onSubmit={(e) => {
               e.preventDefault();
               const cents = readMoney(amountOut);
-              const phone = phoneOut.replace(/\D/g, "").slice(-10);
+              const concept = fieldText(conceptOut);
+              const who = fieldText(whoOut);
+              const phone = fieldPhone(phoneOut) ?? "";
               if (cents == null) return;
-              if (phone.length !== 10) return setError("Pon un celular de 10 dígitos.");
+              if (!concept) return setError("Escribe para qué es el cobro.");
+              if (!who) return setError("Escribe a quién se lo mandas.");
+              if (!phone) return setError("El celular necesita 10 dígitos, sin ceros de más.");
               const popup = window.open("", "nahualdi-wa");
               setBusy(true);
               setError(null);
@@ -737,9 +748,9 @@ export function KodiApp() {
               <h2 className="font-display text-2xl">Enviar</h2>
               <p className="text-justify text-sm text-muted">Escribe cuánto te deben, a quién y su celular. Le llega un aviso para pagar desde su banco, y un QR por si prefiere escanear. De tu cuenta no sale nada. Aquí ves si ya pagó.</p>
               <label className="text-sm">Monto en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={amountOut} onChange={(e) => setAmountOut(e.target.value)} onBlur={() => setAmountOut(withCents(amountOut))} /></span></label>
-              <label className="text-sm">Por qué<input className={field} value={conceptOut} onChange={(e) => setConceptOut(e.target.value)} /></label>
-              <label className="text-sm">A quién<input className={field} value={whoOut} onChange={(e) => setWhoOut(e.target.value)} /></label>
-              <label className="text-sm">Su celular<input className={field} inputMode="tel" value={phoneOut} onChange={(e) => setPhoneOut(e.target.value)} /></label>
+              <label className="text-sm">Por qué<input className={field} maxLength={40} value={conceptOut} onChange={(e) => setConceptOut(e.target.value)} /></label>
+              <label className="text-sm">A quién<input className={field} maxLength={40} value={whoOut} onChange={(e) => setWhoOut(e.target.value)} /></label>
+              <label className="text-sm">Su celular<input className={field} inputMode="tel" maxLength={16} value={phoneOut} onChange={(e) => setPhoneOut(e.target.value)} /></label>
               {error && <p className="text-sm text-gold">{error}</p>}
               <button className={primary} disabled={busy}>{busy ? "Enviando…" : "Enviar aviso y QR"}</button>
             </form>
@@ -779,10 +790,10 @@ export function KodiApp() {
           )}
           {tab === "vaquita" && (
             <div className="grid gap-4">
-              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const goal = readMoney(vaquitaGoal); const share = readMoney(vaquitaShare); if (goal == null || share == null) return; if (share > goal) return setError("La parte de cada quien no puede ser mayor que la meta."); setError(null); const id = useKodi.getState().createVaquita({ title: vaquitaTitle, goalCents: goal, shareCents: share }); if (id) setVaquitaFocus(id); }}>
+              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const title = fieldText(vaquitaTitle); const goal = readMoney(vaquitaGoal); const share = readMoney(vaquitaShare); if (!title) return setError("Ponle un nombre a la vaquita, para que sepan de qué es."); if (goal == null || share == null) return; if (share > goal) return setError("La parte de cada quien no puede ser mayor que la meta."); setError(null); const id = useKodi.getState().createVaquita({ title, goalCents: goal, shareCents: share }); if (id) setVaquitaFocus(id); }}>
                 <h2 className="font-display text-2xl">Vaquita</h2>
                 <p className="text-justify text-sm text-muted">Pon para qué es, la meta y la parte de cada quien. Tú pagas la tuya con el QR y a los demás les mandas la suya por WhatsApp. Aquí ves quién ya puso su parte.</p>
-                <label className="text-sm">Para qué<input className={field} value={vaquitaTitle} onChange={(e) => setVaquitaTitle(e.target.value)} /></label>
+                <label className="text-sm">Para qué<input className={field} maxLength={40} value={vaquitaTitle} onChange={(e) => setVaquitaTitle(e.target.value)} /></label>
                 <label className="text-sm">Meta en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={vaquitaGoal} onChange={(e) => setVaquitaGoal(e.target.value)} onBlur={() => setVaquitaGoal(withCents(vaquitaGoal))} /></span></label>
                 <label className="text-sm">Parte de cada quien, en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={vaquitaShare} onChange={(e) => setVaquitaShare(e.target.value)} onBlur={() => setVaquitaShare(withCents(vaquitaShare))} /></span></label>
                 {error && <p className="text-sm text-gold">{error}</p>}
@@ -846,12 +857,13 @@ export function KodiApp() {
                           );
                         })}
                         {v.invites.length === 0 && <p className="text-justify text-sm text-muted">Cuando le mandes su parte a alguien, su nombre aparece aquí y ves si ya pagó.</p>}
-                        <input className={field} placeholder="Nombre" value={draft.name} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, name: e.target.value } })} />
-                        <input className={field} placeholder="Celular" value={draft.phone} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, phone: e.target.value } })} />
+                        <input className={field} placeholder="Nombre" maxLength={40} value={draft.name} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, name: e.target.value } })} />
+                        <input className={field} placeholder="Celular" inputMode="tel" maxLength={16} value={draft.phone} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, phone: e.target.value } })} />
                         <button type="button" className={ghost} onClick={() => {
-                          const phone = draft.phone.replace(/\D/g, "").slice(-10);
-                          if (phone.length !== 10) return setError("Pon un celular de 10 dígitos.");
-                          const who = draft.name.trim() || "Alguien";
+                          const phone = fieldPhone(draft.phone);
+                          const who = fieldText(draft.name);
+                          if (!who) return setError("Escribe el nombre de quien va a poner su parte.");
+                          if (!phone) return setError("El celular necesita 10 dígitos, sin ceros de más.");
                           const concept = `Vaquita: ${v.title}`;
                           setError(null);
                           if (!sessionLive) {
@@ -905,34 +917,6 @@ export function KodiApp() {
                 <p key={item.q} className="rounded-2xl bg-bg px-3 py-2 text-justify text-sm">{item.a}</p>
               ))}
               <div className="rounded-2xl border border-line bg-bg p-3 text-sm">
-                <p className="font-semibold">Aviso de Pey</p>
-                <p className="mt-1 text-justify text-muted">Pega esta dirección en el portal de Pey y activa los avisos de pago CoDi. El secreto se guarda cifrado en el servidor, no en esta página.</p>
-                <p className="mt-2 break-all font-semibold">{hookUrl || "La dirección aparece al publicar la app."}</p>
-                {hookUrl && <button type="button" className={ghost + " mt-2"} onClick={() => void navigator.clipboard.writeText(hookUrl).then(() => setHookNote("Dirección copiada.")).catch(() => setHookNote("No se pudo copiar. Selecciónala a mano."))}>Copiar dirección</button>}
-                {hookLocked && <p className="mt-2 text-gold">El secreto ya está en el servidor de publicación.</p>}
-                {!hookLocked && hookReady && <p className="mt-2 text-gold">El aviso ya está listo. Pey puede avisar cuando paguen.</p>}
-                {!hookLocked && sessionLive && (
-                  <form className="mt-2 grid gap-2" onSubmit={(e) => {
-                    e.preventDefault();
-                    setHookNote(null);
-                    void savePeyWebhook({ data: { secret: hookDraft.trim() } }).then((res) => {
-                      if (!res.ok) return setHookNote(res.error);
-                      setHookDraft("");
-                      setHookReady(true);
-                      setHookLocked(res.locked);
-                      setHookNote(res.locked ? "El secreto ya está en el servidor de publicación." : "Listo. Pey ya puede avisar cuando paguen.");
-                    }).catch(() => setHookNote("No se pudo guardar. Revisa tu conexión."));
-                  }}>
-                    <label className="text-sm">Secreto del aviso
-                      <input className={field} type="password" autoComplete="off" value={hookDraft} placeholder="whsec_…" onChange={(e) => setHookDraft(e.target.value)} />
-                    </label>
-                    <button className={primary} type="submit" disabled={hookDraft.trim().length < 16}>Guardar secreto</button>
-                  </form>
-                )}
-                {!sessionLive && <p className="mt-2 text-muted">Entra con la llave de Pey para guardar el secreto. Sin él, la app pregunta el estado y se entera igual.</p>}
-                {hookNote && <p className="mt-2 text-gold">{hookNote}</p>}
-              </div>
-              <div className="rounded-2xl border border-line bg-bg p-3 text-sm">
                 <p className="font-semibold">Equipo dunfunk</p>
                 <p className="mt-1 text-justify text-muted">Si te queda otra duda, escríbenos. Te leemos con calma.</p>
                 <a className="mt-2 inline-flex min-h-11 items-center font-semibold text-gold" href="mailto:psicologoruben9@gmail.com">psicologoruben9@gmail.com</a>
@@ -968,7 +952,8 @@ export function KodiApp() {
               </li>
             ))}
           </ul>
-          {movements.length > 0 && <button type="button" className={ghost + " mt-3"} onClick={() => useKodi.getState().wipePayments()}>Borrar los pagos</button>}
+          {movements.length > 0 && <button type="button" className={ghost + " mt-3"} onClick={() => setWipeAsk(true)}>Borrar los pagos</button>}
+          {archive.some((m) => m.direction === "in" && (m.source === "pey" || m.source === "aviso")) && <button type="button" className={ghost + " mt-3"} onClick={() => setHistoryOpen(true)}>Historial</button>}
         </div>
         )}
       </section>
@@ -981,11 +966,11 @@ export function KodiApp() {
       {showTour && TOUR[tourStep] && (
         <div className="fixed inset-x-0 bottom-0 z-[70] p-3">
           <div className="mx-auto grid max-w-lg gap-2 rounded-3xl border border-gold bg-surface p-4">
-            <p className="text-xs font-semibold tracking-widest text-gold">Paso {tourStep + 1} de {TOUR.length} · no se cobra</p>
+            <p className="text-xs font-semibold tracking-widest text-gold">Paso {tourStep + 1} de {TOUR.length} · esto no cobra</p>
             <h2 className="font-display text-2xl">{TOUR[tourStep].title}</h2>
             <p className="text-justify text-sm text-muted">{TOUR[tourStep].body}</p>
             <button type="button" className={primary} disabled={TOUR[tourStep].show === "qr" && !openQr} onClick={tourNext}>
-              {TOUR[tourStep].show === "form" ? "Ver la ventana del QR" : TOUR[tourStep].show === "qr" ? "Ver cuando cae el pago" : TOUR[tourStep].show === "battle" ? "Ver el comprobante" : tourStep >= TOUR.length - 1 ? "Entendido" : "Siguiente"}
+              {TOUR[tourStep].show === "form" ? "Enséñame el QR" : TOUR[tourStep].show === "qr" ? "Mira cuando cae" : TOUR[tourStep].show === "battle" ? "Mira el comprobante" : tourStep >= TOUR.length - 1 ? "Entendido" : "Siguiente"}
             </button>
             {tourStep < TOUR.length - 1 && <button type="button" className={ghost} onClick={endTour}>Saltar</button>}
           </div>
@@ -996,7 +981,7 @@ export function KodiApp() {
         <div className={"fixed inset-0 z-50 grid bg-bg/80 p-4 " + (showTour && TOUR[tourStep]?.show === "qr" ? "items-start justify-center overflow-auto pt-4 pb-48" : "place-items-center")} role="dialog" aria-modal="true" aria-label="QR de cobro">
           <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4 text-center">
             <h2 className="font-display text-2xl">Ya está listo para cobrar</h2>
-            <p className="text-justify text-sm text-muted">{showTour && TOUR[tourStep]?.show === "qr" ? "Este QR es de prueba. Nadie lo paga y no sale dinero. Se ve igual que el de verdad, para que sepas cómo enseñarlo." : "Enséñaselo para que se pueda escanear desde su banco y pagar en pesos mexicanos. En cuanto caiga, tu mascota lo recibe y sale a celebrarlo contigo."}</p>
+            <p className="text-justify text-sm text-muted">{showTour && TOUR[tourStep]?.show === "qr" ? "Tranquilo: este QR es de prueba. Nadie paga y no sale dinero." : "Enséñaselo para que se pueda escanear desde su banco y pagar en pesos mexicanos. En cuanto caiga, tu mascota lo recibe y sale a celebrarlo contigo."}</p>
             <img src={openQr.qrDataUrl} alt="QR de cobro" className="mx-auto w-[12rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />
             <p className="text-sm">Ref {openQr.numRef} · {money(openQr.amountCents)}</p>
             {!(showTour && TOUR[tourStep]?.show === "qr") && openQr.mode === "demo" && (
@@ -1008,12 +993,55 @@ export function KodiApp() {
           </div>
         </div>
       )}
+      {showTour && TOUR[tourStep]?.show === "receipt" && movements.some((m) => m.source === "demo" && m.concept === "Prueba del tutorial") && (
+        <div className="fixed inset-0 z-50 grid items-start justify-center overflow-auto bg-bg/80 p-4 pt-4 pb-48" role="dialog" aria-modal="true" aria-label="Comprobante">
+          <div className="grid w-full max-w-[24rem] gap-2 rounded-3xl border border-line bg-surface p-4">
+            <h2 className="font-display text-2xl">Tu comprobante</h2>
+            <p className="text-justify text-sm text-muted">Así queda el cobro. Es la transacción del tutorial.</p>
+            {movements.filter((m) => m.source === "demo" && m.concept === "Prueba del tutorial").slice(0, 1).map((row) => (
+              <div key={row.id} className="grid gap-1 text-sm">
+                <p className="font-semibold">Entró {money(row.amountCents)}</p>
+                <p>{row.concept} · {row.counterparty}</p>
+                <p>Ref {row.numRef}</p>
+                <p className="text-muted">{whenLabel(row.at)}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {moneyWarn && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Monto">
           <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4">
             <h2 className="font-display text-2xl">Ese monto no alcanza</h2>
             <p className="text-sm text-muted">Todo es en pesos mexicanos. Tiene que ser de $1.00 para arriba, y no más de $100,000.00. Si pones cero, un número negativo o algo que no es un monto, lo dejamos pasar: aquí no se cobra así.</p>
             <button type="button" className={primary} onClick={() => setMoneyWarn(false)}>Entendido</button>
+          </div>
+        </div>
+      )}
+      {historyOpen && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Historial">
+          <div className="grid max-h-[80vh] w-full max-w-[24rem] gap-3 overflow-auto rounded-3xl border border-line bg-surface p-4">
+            <h2 className="font-display text-2xl">Historial</h2>
+            <p className="text-justify text-sm text-muted">Solo los cobros que sí cayeron y luego borraste de la pantalla. Si fueron de verdad, siguen en Pey.</p>
+            <ul className="grid gap-2">
+              {archive.filter((m) => m.direction === "in" && (m.source === "pey" || m.source === "aviso")).map((m) => (
+                <li key={m.id} className="rounded-2xl bg-bg px-3 py-2 text-sm">
+                  +{money(m.amountCents)} · {m.concept} · {m.counterparty}
+                  <span className="mt-1 block text-muted">Ref {m.numRef} · {sourceLabel(m.source)} · borrado {whenLabel(m.deletedAt)}</span>
+                </li>
+              ))}
+            </ul>
+            <button type="button" className={primary} onClick={() => setHistoryOpen(false)}>Cerrar</button>
+          </div>
+        </div>
+      )}
+      {wipeAsk && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Borrar los pagos">
+          <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4">
+            <h2 className="font-display text-2xl">¿Borrar los pagos?</h2>
+            <p className="text-justify text-sm text-muted">Se van a borrar los pagos de esta pantalla con los comprobantes y lo que ves aquí. Si se cobró, aún queda en Pey, o puedes consultarlos en el historial. Esta acción no se puede deshacer en la app.</p>
+            <button type="button" className={primary} onClick={() => { useKodi.getState().wipePayments(); setPickedId(null); setReceipt(null); setWipeAsk(false); }}>Sí, borrar los pagos</button>
+            <button type="button" className={ghost} onClick={() => setWipeAsk(false)}>Cancelar</button>
           </div>
         </div>
       )}
