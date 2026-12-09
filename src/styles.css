@@ -130,6 +130,7 @@
   z-index: -1;
   pointer-events: none;
   overflow: hidden;
+  contain: paint;
   background: var(--ambient);
   transition: --ambient 0.8s ease, --edge 0.8s ease, background-color 0.8s ease;
 }
@@ -144,7 +145,7 @@
 .edge-right,
 .edge-particles {
   position: absolute;
-  will-change: transform;
+  transform: translate3d(0, 0, 0);
 }
 .edge-left,
 .edge-right {
@@ -191,6 +192,9 @@
   to { transform: translate3d(0, 4%, 0); }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .edge-left, .edge-right { will-change: transform; }
+}
 @media (prefers-reduced-motion: reduce) {
   .edge-left, .edge-right, .edge-particles { animation: none; }
 }

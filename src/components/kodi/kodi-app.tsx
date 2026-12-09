@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { MessageCircle, QrCode, Send, Swords, Users } from "lucide-react";
 import { BattlePlay, RpgPanel } from "@/components/kodi/rpg-panel";
 import { TOPICS } from "@/lib/kodi/faq";
-import { chargeNote, fieldPhone, fieldText, inviteSettled, makeRef, money, pesosToCents, sourceLabel, stageFor, ticketNote, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
+import { chargeNote, fieldPhone, fieldText, inviteSettled, levelPace, makeRef, money, paymentsLeftLabel, pesosToCents, sourceLabel, stageFor, ticketNote, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
 import { PETS, petById, type SpeciesId } from "@/lib/kodi/pets";
 import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
 import { type BattleReport } from "@/lib/kodi/rpg";
-import { readPendingCharges, readSessionDemo, useKodi, writePendingCharges, writeSessionDemo, type ReceiveInput } from "@/lib/kodi/store";
+import { readPendingCharges, readSessionDemo, useKodi, writePendingCharges, writeSessionDemo, type PendingCharge, type ReceiveInput } from "@/lib/kodi/store";
 
 type Tab = "cobrar" | "enviar" | "vaquita" | "reto" | "dudas";
 
@@ -47,7 +47,7 @@ function ambientClass(id: SpeciesId): string {
   return "bg-korilotl";
 }
 
-function Ambient({ id }: { id: SpeciesId }) {
+const Ambient = memo(function Ambient({ id }: { id: SpeciesId }) {
   return (
     <div className={"ambient " + ambientClass(id)} aria-hidden="true">
       <span className="edge-left" />
@@ -55,7 +55,30 @@ function Ambient({ id }: { id: SpeciesId }) {
       <span className="edge-particles" />
     </div>
   );
-}
+});
+
+const PetChoices = memo(function PetChoices({ draftId, onPick }: { draftId: SpeciesId; onPick: (id: SpeciesId) => void }) {
+  return (
+    <ul className="grid gap-1.5">
+      {PETS.map((option) => {
+        const picked = draftId === option.id;
+        return (
+          <li key={option.id}>
+            <button type="button" className={"grid w-full grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3 rounded-2xl border px-2 py-2 text-left transition duration-300 " + (picked ? "border-gold" : "border-line")} onClick={() => onPick(option.id)}>
+              <span className={"pet-gif aspect-square is-" + option.type + (picked ? " is-on" : "")}>
+                <img src={option.photo} alt="" width={160} height={160} loading={picked ? "eager" : "lazy"} decoding="async" fetchPriority={picked ? "high" : "low"} className="aspect-square h-full w-full rounded-2xl object-cover" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold">{option.name}</span>
+                <span className="line-clamp-2 text-justify text-xs leading-4 text-muted">{option.blurb}</span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+});
 
 export function KodiApp() {
   const petName = useKodi((s) => s.petName);
@@ -92,7 +115,9 @@ export function KodiApp() {
   const [sent, setSent] = useState<{ id: string; qrDataUrl: string; amountCents: number; concept: string; who: string; numRef: string; phone: string; mode: "demo" | "live" } | null>(null);
   const [envioQr, setEnvioQr] = useState<Record<string, { id: string; qrDataUrl: string; mode: "demo" | "live" }>>({});
   const [openEnvioQr, setOpenEnvioQr] = useState<string | null>(null);
-  const [watch, setWatch] = useState<{ qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null; until: number } | null>(null);
+  const [watch, setWatch] = useState<PendingCharge | null>(null);
+  const [pendingCards, setPendingCards] = useState<PendingCharge[]>([]);
+  const [shownQr, setShownQr] = useState<string | null>(null);
   const [payState, setPayState] = useState<"wait" | "pending" | "paid" | "expired">("wait");
   const [payTries, setPayTries] = useState(0);
   const [battle, setBattle] = useState<BattleReport | null>(null);
@@ -116,8 +141,18 @@ export function KodiApp() {
   const [vaquitaFocus, setVaquitaFocus] = useState<string | null>(null);
   const vaquitaOpen = useRef(false);
   const heldBattle = useRef<BattleReport | null>(null);
-  const liveQueue = useRef<{ qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null; until: number }[]>([]);
+  const liveQueue = useRef<PendingCharge[]>([]);
+  const moneyTimer = useRef<number | null>(null);
   const busyRef = useRef(false);
+  function typeMoney(raw: string, set: (value: string) => void) {
+    if (moneyTimer.current) window.clearTimeout(moneyTimer.current);
+    set(raw);
+    if (!/^0\d+$/.test(raw.trim()) && !/^[.,]\d{1,2}$/.test(raw.trim())) return;
+    moneyTimer.current = window.setTimeout(() => {
+      const cents = pesosToCents(raw);
+      if (cents != null) set((cents / 100).toFixed(2));
+    }, 350);
+  }
   const openQrRef = useRef(openQr);
   const openEnvioQrRef = useRef(openEnvioQr);
   openQrRef.current = openQr;
@@ -137,18 +172,24 @@ export function KodiApp() {
     setSent((prev) => (prev?.numRef === item.numRef ? null : prev));
   }
 
-  function armWatch(next: { qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null }) {
-    const row = { ...next, until: Date.now() + 15 * 60 * 1000 };
-    liveQueue.current = [row, ...liveQueue.current.filter((item) => item.numRef !== next.numRef)].slice(0, 8);
-    writePendingCharges(liveQueue.current);
+  function publishQueue(list: PendingCharge[]) {
+    liveQueue.current = list;
+    writePendingCharges(list);
+    setPendingCards(list.slice());
+  }
+
+  function armWatch(next: Omit<PendingCharge, "until">) {
+    const row: PendingCharge = { ...next, until: Date.now() + 15 * 60 * 1000 };
+    publishQueue([row, ...liveQueue.current.filter((item) => item.numRef !== next.numRef)].slice(0, 8));
     setLinkNote(null);
     setWatch(row);
   }
 
   function dropWatch(numRef: string) {
-    liveQueue.current = liveQueue.current.filter((row) => row.numRef !== numRef);
-    writePendingCharges(liveQueue.current);
-    setWatch((current) => (current?.numRef === numRef ? liveQueue.current[0] ?? null : current));
+    const list = liveQueue.current.filter((row) => row.numRef !== numRef);
+    publishQueue(list);
+    setWatch(list[0] ?? null);
+    setShownQr((current) => (current === numRef ? null : current));
   }
   const pet = petById(species);
   const preview = created && (sessionLive || asDemo) ? pet : petById(draftId);
@@ -180,6 +221,7 @@ export function KodiApp() {
           const pending = readPendingCharges();
           if (pending.length > 0) {
             liveQueue.current = pending;
+            setPendingCards(pending);
             setWatch(pending[0]);
           }
         })
@@ -343,7 +385,8 @@ export function KodiApp() {
         return;
       }
       const now = Date.now();
-      const pending = liveQueue.current.length > 0 ? liveQueue.current.slice() : [watch];
+      const pending = liveQueue.current.filter((item) => item.mode !== "demo" && !item.qrId.startsWith("demo_"));
+      if (pending.length === 0) return;
       void Promise.all(
         pending.map((item) =>
           syncCodiCharge({ data: { qrId: item.qrId, numRef: item.numRef } })
@@ -440,6 +483,13 @@ export function KodiApp() {
 
   function land(input: ReceiveInput): boolean {
     const result = useKodi.getState().receive(input);
+    if (input.direction === "in") {
+      const kept = result.added || useKodi.getState().movements.some((row) => row.direction === "in" && row.numRef === input.numRef);
+      if (kept) {
+        dropWatch(input.numRef);
+        if (openQrRef.current?.numRef === input.numRef) setOpenQr(null);
+      }
+    }
     if (!result.added) return false;
     setReceipt({ direction: input.direction, amountCents: input.amountCents, concept: input.concept, counterparty: input.counterparty, source: input.source, numRef: input.numRef });
     setPickedId(input.id);
@@ -482,6 +532,14 @@ export function KodiApp() {
       setConceptIn("Tacos al pastor");
       setWhoIn("Cliente del puesto");
     }
+    setAmountOut("");
+    setConceptOut("");
+    setWhoOut("");
+    setPhoneOut("");
+    setVaquitaTitle("");
+    setVaquitaGoal("");
+    setVaquitaShare("");
+    setInviteDraft({});
     useKodi.getState().finishTour();
     setTab("cobrar");
     setTourStep(0);
@@ -540,7 +598,7 @@ export function KodiApp() {
       }
       const next = { ...res, counterparty: input.counterparty, vaquitaId: input.vaquitaId };
       setOpenQr(next);
-      if (res.mode === "live") armWatch({ qrId: res.id, numRef: res.numRef, amountCents: res.amountCents, concept: res.concept, counterparty: input.counterparty, vaquitaId: input.vaquitaId });
+      armWatch({ qrId: res.id, numRef: res.numRef, amountCents: res.amountCents, concept: res.concept, counterparty: input.counterparty, vaquitaId: input.vaquitaId, qrDataUrl: res.qrDataUrl, mode: res.mode });
       useKodi.getState().say(res.mode === "live" ? "Este sí es un QR de CoDi. Cuando te paguen, te aviso." : "Este QR es de prueba. Si lo escanean, nadie está pagando.");
       return next;
     } catch {
@@ -649,21 +707,7 @@ export function KodiApp() {
         <h1 className="font-display text-3xl">Bienvenido a <span className="text-gold">Nahualdini</span></h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
         <p className="text-justify text-sm leading-5 text-muted">Elige a tu compañero. Se queda contigo y, cada vez que entre un pago, él lo recibe.</p>
-        <ul className="grid gap-1.5">
-          {PETS.map((option) => (
-            <li key={option.id}>
-              <button type="button" className={"grid w-full grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3 rounded-2xl border px-2 py-2 text-left transition duration-300 " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
-                <span className={"pet-gif aspect-square is-" + option.type + (draftId === option.id ? " is-on" : "")}>
-                  <img src={option.photo} alt="" width={160} height={160} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-cover" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold">{option.name}</span>
-                  <span className="line-clamp-2 text-justify text-xs leading-4 text-muted">{option.blurb}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <PetChoices draftId={draftId} onPick={setDraftId} />
         <label className="text-sm">
           Llave de Pey
           <input className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" type="password" autoComplete="off" value={apiDraft} placeholder="Pégala aquí para poder cobrar" onChange={(e) => setApiDraft(e.target.value)} />
@@ -698,6 +742,7 @@ export function KodiApp() {
               const pending = readPendingCharges();
               if (pending.length > 0) {
                 liveQueue.current = pending;
+                setPendingCards(pending);
                 setWatch(pending[0]);
               }
               useKodi.getState().createAccount(draftId);
@@ -747,13 +792,14 @@ export function KodiApp() {
           <h1 className="font-display text-3xl">{petName}</h1>
           <p className="text-sm text-muted">{pet.species} · {stage.name}</p>
           <p className="mt-2 rounded-2xl bg-surface px-3 py-2 text-sm">{lastLine}</p>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface">
-            <div className="xp-bar h-full" style={{ width: `${Math.round(stage.progress * 100)}%` }} />
+          <div className="mt-2 h-3 overflow-hidden rounded-full bg-surface">
+            <div className="xp-bar h-full" style={{ width: `${Math.round(levelPace(xp).progress * 100)}%` }} />
           </div>
-          <p className="mt-2 text-xs text-muted">Entró {money(sum.inn)} · Salió {money(sum.out)} · {xp} XP</p>
+          <p className="mt-2 text-lg leading-snug text-fg">{paymentsLeftLabel(xp)}</p>
+          <p className="mt-1 text-base text-muted">Entró {money(sum.inn)} · Salió {money(sum.out)}</p>
         </div>
         <div className={"pet-gif pet-gif-lg aspect-square justify-self-end is-" + pet.type + " is-on"}>
-          <img src={pet.photo} alt="" width={320} height={320} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-cover" />
+          <img src={pet.photo} alt="" width={320} height={320} loading="eager" decoding="async" fetchPriority="high" className="aspect-square h-full w-full rounded-2xl object-cover" />
         </div>
       </header>
       {watch && <p className="text-sm text-gold">{payState === "paid" ? "Ya cayó el pago." : payState === "expired" ? "Este QR ya venció. Si nadie pagó, arma otro." : payState === "pending" ? "Todavía no pagan. Seguimos revisando." : payTries > 0 ? `Sin respuesta. Reintento ${payTries}.` : "Revisando con CoDi…"}</p>}
@@ -777,11 +823,11 @@ export function KodiApp() {
             <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const cents = readMoney(amountIn); const concept = fieldText(conceptIn); const who = fieldText(whoIn); if (cents == null) return; if (!concept) return setError("Escribe para qué es el cobro, aunque sea en dos palabras."); if (!who) return setError("Escribe quién paga."); setError(null); void openCharge({ amountCents: cents, concept, counterparty: who, vaquitaId: null, forceDemo: !sessionLive }); }}>
               <h2 className="font-display text-2xl">Cobrar</h2>
               <p className="text-justify text-sm text-muted">Escribe cuánto es y por qué. Enseñale el QR a quien paga y lo cubre desde su banco. Cuando caiga, tu mascota lo recibe, te deja el ticket y sale a combatir.</p>
-              <label className="text-sm">Monto en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={amountIn} onChange={(e) => setAmountIn(e.target.value)} onBlur={() => setAmountIn(withCents(amountIn))} /></span></label>
+              <label className="text-sm">Monto en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={amountIn} onChange={(e) => typeMoney(e.target.value, setAmountIn)} onBlur={() => setAmountIn(withCents(amountIn))} /></span></label>
               <label className="text-sm">Por qué<input className={field} maxLength={40} value={conceptIn} onChange={(e) => setConceptIn(e.target.value)} /></label>
               <label className="text-sm">Quién paga<input className={field} maxLength={40} value={whoIn} onChange={(e) => setWhoIn(e.target.value)} /></label>
               {error && <p className="text-sm text-gold">{error}</p>}
-              <button className={primary + (showTour && TOUR[tourStep]?.show === "form" ? " ring-2 ring-offset-2 ring-offset-surface ring-gold" : "")} disabled={busy || showTour}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Cobrar"}</button>
+              <button className={primary + (showTour && TOUR[tourStep]?.show === "form" ? " ring-2 ring-offset-2 ring-offset-surface ring-gold" : "")} disabled={busy || showTour} aria-busy={busy}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Cobrar"}</button>
             </form>
           )}
           {tab === "enviar" && (
@@ -840,12 +886,12 @@ export function KodiApp() {
             }}>
               <h2 className="font-display text-2xl">Enviar</h2>
               <p className="text-justify text-sm text-muted">Escribe cuánto te deben, a quién y su celular. Le llega un aviso para pagar desde su banco, y un QR por si prefiere escanear. De tu cuenta no sale nada. Aquí ves si ya pagó.</p>
-              <label className="text-sm">Monto en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={amountOut} onChange={(e) => setAmountOut(e.target.value)} onBlur={() => setAmountOut(withCents(amountOut))} /></span></label>
+              <label className="text-sm">Monto en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={amountOut} onChange={(e) => typeMoney(e.target.value, setAmountOut)} onBlur={() => setAmountOut(withCents(amountOut))} /></span></label>
               <label className="text-sm">Por qué<input className={field} maxLength={40} value={conceptOut} onChange={(e) => setConceptOut(e.target.value)} /></label>
               <label className="text-sm">A quién<input className={field} maxLength={40} value={whoOut} onChange={(e) => setWhoOut(e.target.value)} /></label>
               <label className="text-sm">Su celular<input className={field} inputMode="tel" maxLength={16} value={phoneOut} onChange={(e) => setPhoneOut(e.target.value)} /></label>
               {error && <p className="text-sm text-gold">{error}</p>}
-              <button className={primary} disabled={busy}>{busy ? "Enviando…" : "Enviar aviso y QR"}</button>
+              <button className={primary} disabled={busy} aria-busy={busy}>{busy ? "Enviando…" : "Enviar aviso y QR"}</button>
             </form>
             {envios.map((row) => {
               const paid = movements.some((m) => m.direction === "in" && m.numRef === row.numRef);
@@ -860,7 +906,7 @@ export function KodiApp() {
                     {!paid && shot && (
                       <>
                         <button type="button" className={ghost} onClick={() => setOpenEnvioQr((current) => (current === row.numRef ? null : row.numRef))}>{openEnvioQr === row.numRef ? "Ocultar QR" : "Ver el QR que se envía"}</button>
-                        {openEnvioQr === row.numRef && <img src={shot.qrDataUrl} alt="QR para escanear" className="mx-auto w-[9rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />}
+                        {openEnvioQr === row.numRef && <img src={shot.qrDataUrl} alt="QR para escanear" width={208} height={208} decoding="async" className={"mx-auto rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a] " + (shot.mode === "live" ? "w-[13rem]" : "w-[9rem]")} />}
                         {shot.mode === "demo" && (
                           <button type="button" className={ghost} onClick={() => {
                             if (!useKodi.getState().envios.some((item) => item.numRef === row.numRef)) return;
@@ -894,8 +940,8 @@ export function KodiApp() {
                 <h2 className="font-display text-2xl">Vaquita</h2>
                 <p className="text-justify text-sm text-muted">Pon para qué es, la meta y la parte de cada quien. Tú pagas la tuya con el QR y a los demás les mandas la suya por WhatsApp. Aquí ves quién ya puso su parte.</p>
                 <label className="text-sm">Para qué<input className={field} maxLength={40} value={vaquitaTitle} onChange={(e) => setVaquitaTitle(e.target.value)} /></label>
-                <label className="text-sm">Meta en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={vaquitaGoal} onChange={(e) => setVaquitaGoal(e.target.value)} onBlur={() => setVaquitaGoal(withCents(vaquitaGoal))} /></span></label>
-                <label className="text-sm">Parte de cada quien, en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={vaquitaShare} onChange={(e) => setVaquitaShare(e.target.value)} onBlur={() => setVaquitaShare(withCents(vaquitaShare))} /></span></label>
+                <label className="text-sm">Meta en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={vaquitaGoal} onChange={(e) => typeMoney(e.target.value, setVaquitaGoal)} onBlur={() => setVaquitaGoal(withCents(vaquitaGoal))} /></span></label>
+                <label className="text-sm">Parte de cada quien, en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={vaquitaShare} onChange={(e) => typeMoney(e.target.value, setVaquitaShare)} onBlur={() => setVaquitaShare(withCents(vaquitaShare))} /></span></label>
                 {error && <p className="text-sm text-gold">{error}</p>}
                 <button className={primary}>Armar la vaquita</button>
               </form>
@@ -937,9 +983,9 @@ export function KodiApp() {
                         <button type="button" className={ghost} disabled={busy} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: "Tu parte", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el código QR</button>
                         {openQr?.vaquitaId === v.id && (
                           <div className="grid gap-2">
-                            <img src={openQr.qrDataUrl} alt="QR de tu parte" className="mx-auto w-[9rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />
+                            <img src={openQr.qrDataUrl} alt="QR de tu parte" width={208} height={208} decoding="async" className={"mx-auto rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a] " + (openQr.mode === "live" ? "w-[13rem]" : "w-[9rem]")} />
                             {openQr.mode === "demo" && (
-                              <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: "Tu parte", numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: v.id, direction: "in" }); setOpenQr(null); }}>Probar sin banco</button>
+                              <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: "Tu parte", numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: v.id, direction: "in" }); dropWatch(openQr.numRef); setOpenQr(null); }}>Probar sin banco</button>
                             )}
                           </div>
                         )}
@@ -1031,8 +1077,21 @@ export function KodiApp() {
         <div className="rounded-3xl border border-line bg-surface p-4">
           <h2 className="font-display text-2xl">Comprobantes de pago</h2>
           <p className="text-justify text-sm text-muted">Aquí queda cada cobro, con calma. Toca uno y ves quién pagó, la referencia y el resultado. Si quieres, imprimes el comprobante o se lo mandas por WhatsApp.</p>
-          {movements.length === 0 && <p className="mt-3 text-sm text-muted">Cuando alguien te pague, el cobro aparece aquí.</p>}
+          {movements.length === 0 && pendingCards.length === 0 && <p className="mt-3 text-sm text-muted">Cuando alguien te pague, el cobro aparece aquí.</p>}
           <ul className="mt-3 grid gap-2">
+            {pendingCards.filter((row) => !movements.some((m) => m.direction === "in" && m.numRef === row.numRef)).map((row) => (
+              <li key={row.numRef} className="rounded-2xl border border-gold bg-bg px-3 py-2 text-sm">
+                <p className="font-semibold text-gold">Cobro pendiente</p>
+                <p className="mt-1">{money(row.amountCents)} · {row.concept} · {row.counterparty}</p>
+                <p className="text-muted">Ref {row.numRef}</p>
+                {row.qrDataUrl && (
+                  <>
+                    <button type="button" className={ghost + " mt-2"} onClick={() => setShownQr((current) => (current === row.numRef ? null : row.numRef))}>{shownQr === row.numRef ? "Ocultar el QR" : "Mostrar el QR"}</button>
+                    {shownQr === row.numRef && <img src={row.qrDataUrl} alt="QR del cobro pendiente" width={256} height={256} decoding="async" className={"mx-auto mt-2 rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a] " + (row.mode === "live" ? "w-[16rem]" : "w-[12rem]")} />}
+                  </>
+                )}
+              </li>
+            ))}
             {movements.map((m) => (
               <li key={m.id} className={"rounded-2xl bg-bg px-3 py-2 text-sm " + (picked?.id === m.id ? "ring-1 ring-gold" : "")}>
                 <button type="button" className="w-full text-left" onClick={() => setPickedId(m.id)}>
@@ -1085,10 +1144,10 @@ export function KodiApp() {
           <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4 text-center">
             <h2 className="font-display text-2xl">Ya está listo para cobrar</h2>
             <p className="text-justify text-sm text-muted">{showTour && TOUR[tourStep]?.show === "qr" ? "Tranquilo: este QR es de prueba. Nadie paga y no sale dinero." : "Enséñaselo para que se pueda escanear desde su banco y pagar en pesos mexicanos. En cuanto caiga, tu mascota lo recibe y sale a celebrarlo contigo."}</p>
-            <img src={openQr.qrDataUrl} alt="QR de cobro" className="mx-auto w-[12rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />
+            <img src={openQr.qrDataUrl} alt="QR de cobro" width={256} height={256} decoding="async" className={"mx-auto rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a] " + (openQr.mode === "live" ? "w-[16rem]" : "w-[12rem]")} />
             <p className="text-sm">Ref {openQr.numRef} · {money(openQr.amountCents)}</p>
             {!(showTour && TOUR[tourStep]?.show === "qr") && openQr.mode === "demo" && (
-              <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: openQr.counterparty, numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: openQr.vaquitaId, direction: "in" }); setOpenQr(null); }}>
+              <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: openQr.counterparty, numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: openQr.vaquitaId, direction: "in" }); dropWatch(openQr.numRef); setOpenQr(null); }}>
                 Probar sin banco
               </button>
             )}
@@ -1158,6 +1217,8 @@ export function KodiApp() {
               setAsDemo(false);
               setSessionLive(false);
               liveQueue.current = [];
+              setPendingCards([]);
+              setShownQr(null);
               writePendingCharges([]);
               setWatch(null);
               setOpenQr(null);

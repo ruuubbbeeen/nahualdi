@@ -1,4 +1,4 @@
-import { stageFor } from "@/lib/kodi/logic";
+import { levelPace, paymentsLeftLabel, stageFor } from "@/lib/kodi/logic";
 import { petById, typeLabel } from "@/lib/kodi/pets";
 import { movesFor, nextEncounter, xpLevel, titleFor, type BattleReport, type SkillId } from "@/lib/kodi/rpg";
 import { useKodi } from "@/lib/kodi/store";
@@ -35,38 +35,36 @@ export function RpgPanel() {
           : `Va abajo, ${wins} a ${losses}. El siguiente puede cambiarlo.`;
   return (
     <div className="grid gap-4">
-      <div className="grid items-stretch gap-4 sm:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="flex h-full flex-col">
+      <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
+        <div>
           <h2 className="font-display text-2xl">Batalla</h2>
           <p className="mt-1 text-justify text-sm text-muted">Esto no mueve tu dinero. El pago ya entró: el combate es la forma en que {pet.name} lo celebra contigo.</p>
-          <div className="mt-3 grid gap-1.5">
+          <div className="mt-2 grid gap-1">
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="font-semibold">{titleFor(wins, pet.id)}</span>
               <span className="text-muted">Nivel {xpLevel(xp)} · {stage.name} · {coins} {coins === 1 ? "moneda" : "monedas"}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-bg">
-              <div className="xp-bar h-full transition-[width] duration-500" style={{ width: `${Math.round(stage.progress * 100)}%` }} />
+              <div className="xp-bar h-full transition-[width] duration-500" style={{ width: `${Math.round(levelPace(xp).progress * 100)}%` }} />
             </div>
+            <p className="text-base text-fg">{paymentsLeftLabel(xp)}</p>
             <p className="text-sm text-muted">{record}{stage.next ? ` La barra va hacia ${stage.next}.` : " Ya está en la última etapa."}</p>
           </div>
-          <div className="mt-4 grid flex-1 content-between gap-2 text-justify text-sm text-muted">
+          <div className="mt-2 grid gap-2 text-justify text-sm text-muted">
             <p><span className="font-semibold text-fg">1. Elige el ataque. </span>Son tres y uno le gana a otro, como piedra, papel o tijera. Abajo ves a cuál ataque del rival le gana el tuyo.</p>
             <p><span className="font-semibold text-fg">2. Cobra con calma. </span>Cuando el dinero cae, {pet.name} combate solo. No tienes que apretar nada más.</p>
             <p><span className="font-semibold text-fg">3. Mira el resultado. </span>Si gana, el rival suelta 1, 2 o 3 monedas y te deja un consejo para cuidar lo que cobraste. Si pierde, el pago sigue siendo tuyo.</p>
             <p><span className="font-semibold text-fg">4. Crece contigo. </span>Cada pago llena la barra. {pet.name} va dejando el huevo y se hace más grande. Las monedas, más adelante, sirven para boletos de rifa.</p>
           </div>
         </div>
-        <div className="flex h-full flex-col items-center gap-3 rounded-2xl border border-line bg-bg p-3 text-center">
-          <div className={"pet-gif pet-gif-lg aspect-square is-" + pet.type + " is-on"}>
-            <img src={pet.photo} alt="" width={208} height={208} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-cover" />
-          </div>
-          <p className="text-sm font-semibold">{pet.name}</p>
-          <img src={foe.photo} alt="" width={112} height={112} loading="lazy" decoding="async" className="aspect-square w-28 rounded-2xl object-contain" />
+        <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-bg p-2 text-center">
+          <p className="font-semibold">{foe.name}{foe.boss ? " · Jefe" : ""}</p>
+          <img src={foe.photo} alt="" width={144} height={144} loading="lazy" decoding="async" className="aspect-square w-36 rounded-2xl object-contain" />
           <div>
-            <p className="font-semibold">{foe.name} · {typeLabel(foe.type)}{foe.boss ? " · Jefe" : ""}</p>
-            <p className="mt-1 text-sm text-gold">Si ganas obtienes {foe.coins} {foe.coins === 1 ? "moneda" : "monedas"}</p>
+            <p className="font-semibold">{typeLabel(foe.type)}</p>
+            <p className="text-sm text-gold">Si ganas obtienes {foe.coins} {foe.coins === 1 ? "moneda" : "monedas"}</p>
           </div>
-          <div className="grid w-full flex-1 grid-rows-3 gap-2">
+          <div className="grid w-full gap-1.5">
             {[foeA, foeB, foeC].map((name) => (
               <p key={name} className="flex items-center justify-center rounded-xl bg-surface px-3 text-sm">{name}</p>
             ))}

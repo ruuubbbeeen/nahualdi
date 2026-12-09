@@ -16,6 +16,8 @@ export type PendingCharge = {
   counterparty: string;
   vaquitaId: string | null;
   until: number;
+  qrDataUrl?: string;
+  mode?: "demo" | "live";
 };
 
 export type ReceiveInput = {
@@ -98,6 +100,8 @@ export function writePendingCharge(charge: PendingCharge | null) {
 
 function asCharge(data: Partial<PendingCharge> | null): PendingCharge | null {
   if (!data?.qrId || !data.numRef || !data.amountCents) return null;
+  const qr = typeof data.qrDataUrl === "string" && data.qrDataUrl.startsWith("data:image") && data.qrDataUrl.length < 500_000 ? data.qrDataUrl : undefined;
+  const mode = data.mode === "demo" || data.mode === "live" ? data.mode : String(data.qrId).startsWith("demo_") ? "demo" : "live";
   return {
     qrId: String(data.qrId).slice(0, 80),
     numRef: String(data.numRef).slice(0, 12),
@@ -106,6 +110,8 @@ function asCharge(data: Partial<PendingCharge> | null): PendingCharge | null {
     counterparty: String(data.counterparty ?? "Alguien").slice(0, 40),
     vaquitaId: data.vaquitaId ? String(data.vaquitaId).slice(0, 40) : null,
     until: typeof data.until === "number" && data.until > 0 ? data.until : Date.now() + 15 * 60 * 1000,
+    qrDataUrl: qr,
+    mode,
   };
 }
 
@@ -135,7 +141,14 @@ export function writePendingCharges(list: PendingCharge[]) {
     sessionStorage.setItem(QUEUE, JSON.stringify(next));
     writePendingCharge(next[0]);
   } catch {
-    /* el navegador puede bloquearlo */
+    try {
+      const slim = list.slice(0, 8).map(({ qrDataUrl: _qr, ...row }) => row);
+      if (slim.length === 0) return;
+      sessionStorage.setItem(QUEUE, JSON.stringify(slim));
+      writePendingCharge(slim[0]);
+    } catch {
+      /* el navegador puede bloquearlo */
+    }
   }
 }
 

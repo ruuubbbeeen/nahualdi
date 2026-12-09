@@ -99,21 +99,31 @@ function logPey(label: string, status: number, body: unknown) {
 function peyFailure(label: string, status: number, body: unknown, missing: string): string {
   logPey(label, status, body);
   const detail = peyDetail(body);
+  if (status === 401 || status === 403) return "Pey no aceptó la llave. Revísala en el portal.";
+  if (status === 400 || status === 422) return detail ? `Pey no armó el cobro: ${detail}` : "Pey no aceptó ese cobro. Revisa el monto y el concepto.";
+  if (status === 429) return "Pey recibió demasiados intentos. Espera un momento.";
+  if (status >= 500) return "Pey está ocupado. Espera un momento y vuelve a intentar.";
   if (status < 200 || status >= 300) return detail ? `Pey rechazó el cobro (HTTP ${status}): ${detail}` : `Pey rechazó el cobro (HTTP ${status}).`;
   return missing;
 }
 
+function peyDown(error: unknown, what: "qr" | "aviso"): string {
+  const msg = error instanceof Error ? error.message : "";
+  if (msg === "timeout") return "Pey tardó demasiado. Revisa tu internet e inténtalo otra vez.";
+  return what === "qr" ? "Se cortó la red al armar el QR. Inténtalo otra vez." : "Se cortó la red al enviar. Inténtalo otra vez.";
+}
+
 async function peyFetch(url: string, init: { method: string; headers: Record<string, string>; body?: string }): Promise<Response> {
   let last: unknown;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await securePeyRequest(url, init);
-      if (res.ok || (res.status !== 429 && res.status < 500) || attempt === 2) return res;
+      if (res.ok || (res.status !== 429 && res.status < 500) || attempt === 1) return res;
     } catch (error) {
       last = error;
-      if (attempt === 2) throw error;
+      if (attempt === 1) throw error;
     }
-    await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+    await new Promise((resolve) => setTimeout(resolve, 400));
   }
   throw last instanceof Error ? last : new Error("pey");
 }
@@ -272,8 +282,8 @@ export const createCodiQr = createServerFn({ method: "POST" })
         return { ok: false, error: "No se pudo registrar el cobro en el servidor. Intenta de nuevo." };
       }
       return { ok: true, mode: "live", id, qrDataUrl, numRef, concept, amountCents };
-    } catch {
-      return { ok: false, error: "Se cortó la red al armar el QR. Inténtalo otra vez." };
+    } catch (error) {
+      return { ok: false, error: peyDown(error, "qr") };
     }
   });
 
@@ -320,8 +330,8 @@ export const sendCodiPush = createServerFn({ method: "POST" })
         return { ok: false, error: "No se pudo registrar el cobro en el servidor. Intenta de nuevo." };
       }
       return { ok: true, mode: "live", id, codiId, phone, numRef, concept, amountCents };
-    } catch {
-      return { ok: false, error: "Se cortó la red al enviar. Inténtalo otra vez." };
+    } catch (error) {
+      return { ok: false, error: peyDown(error, "aviso") };
     }
   });
 

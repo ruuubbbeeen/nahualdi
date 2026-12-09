@@ -57,9 +57,12 @@ export function money(cents: number): string {
 }
 
 export function pesosToCents(raw: string): number | null {
-  const text = String(raw ?? "").trim().slice(0, 12);
-  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(text)) return null;
-  const n = Number(text.replace(",", "."));
+  let text = String(raw ?? "").trim().replace(/\s/g, "").slice(0, 12);
+  if (/^[.,]\d{1,2}$/.test(text)) text = `0${text}`;
+  if (/^0\d+$/.test(text)) text = (Number(text) / 100).toFixed(2);
+  text = text.replace(",", ".");
+  if (!/^\d{1,6}(\.\d{1,2})?$/.test(text)) return null;
+  const n = Number(text);
   if (!Number.isFinite(n) || n < 0.01 || n > 100_000) return null;
   const cents = Math.round(n * 100);
   if (!Number.isInteger(cents) || cents < 1 || cents > 10_000_000) return null;
@@ -182,4 +185,21 @@ export function inviteSettled(invite: { numRef: string; name: string }, contribu
 export function xpFor(cents: number): number {
   if (!Number.isFinite(cents) || cents < 100) return 0;
   return Math.max(8, Math.min(40, Math.round(Math.sqrt(cents / 100) * 4)));
+}
+
+export function levelPace(xp: number): { level: number; next: number; cents: number; progress: number; maxed: boolean } {
+  const safe = Number.isFinite(xp) && xp > 0 ? xp : 0;
+  const level = Math.min(100, Math.floor(safe / 40) + 1);
+  if (level >= 100) return { level: 100, next: 100, cents: 0, progress: 1, maxed: true };
+  const into = safe % 40;
+  const need = 40 - into;
+  let cents = need <= 8 ? 100 : Math.max(100, Math.round((need / 4) ** 2 * 100));
+  while (xpFor(cents) < need) cents += 1;
+  return { level, next: level + 1, cents, progress: into / 40, maxed: false };
+}
+
+export function paymentsLeftLabel(xp: number): string {
+  const pace = levelPace(xp);
+  if (pace.maxed) return "Ya está en el nivel 100.";
+  return `Faltan ${money(pace.cents)} para el nivel ${pace.next}.`;
 }
