@@ -25,7 +25,7 @@ export function RpgPanel() {
   const [foeA, foeB, foeC] = foe.moves;
   const stage = stageFor(xp);
   const record = wins + losses === 0
-    ? "Todavía no combate. El primer pago lo saca."
+    ? "Tu primer cobro lo hará crecer para empezar a combatir con oponentes más fuertes."
     : wins > 0 && losses === 0
       ? wins === 1 ? "Ganó su primer combate." : `Lleva ${wins} victorias sin caer.`
       : wins === losses
@@ -38,7 +38,7 @@ export function RpgPanel() {
       <div className="grid items-start gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
         <div>
           <h2 className="font-display text-2xl">Batalla</h2>
-          <p className="mt-1 text-justify text-sm text-muted">Esto no mueve tu dinero. El pago ya entró: el combate es la forma en que {pet.name} lo celebra contigo.</p>
+          <p className="mt-1 text-justify text-sm text-muted">El combate es solo un juego para celebrar tus ventas: nunca mueve ni arriesga tu dinero.</p>
           <div className="mt-2 grid gap-1">
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="font-semibold">{titleFor(wins, pet.id)}</span>
@@ -48,13 +48,13 @@ export function RpgPanel() {
               <div className="xp-bar h-full transition-[width] duration-500" style={{ width: `${Math.round(levelPace(xp).progress * 100)}%` }} />
             </div>
             <p className="text-base text-fg">{paymentsLeftLabel(xp)}</p>
-            <p className="text-sm text-muted">{record}{stage.next ? ` La barra va hacia ${stage.next}.` : " Ya está en la última etapa."}</p>
+            <p className="text-sm text-muted">{record}</p>
           </div>
           <div className="mt-2 grid gap-2 text-justify text-sm text-muted">
-            <p><span className="font-semibold text-fg">1. Elige el ataque. </span>Son tres y uno le gana a otro, como piedra, papel o tijera. Abajo ves a cuál ataque del rival le gana el tuyo.</p>
-            <p><span className="font-semibold text-fg">2. Cobra con calma. </span>Cuando el dinero cae, {pet.name} combate solo. No tienes que apretar nada más.</p>
-            <p><span className="font-semibold text-fg">3. Mira el resultado. </span>Si gana, el rival suelta 1, 2 o 3 monedas y te deja un consejo para cuidar lo que cobraste. Si pierde, el pago sigue siendo tuyo.</p>
-            <p><span className="font-semibold text-fg">4. Crece contigo. </span>Cada pago llena la barra. {pet.name} va dejando el huevo y se hace más grande. Las monedas, más adelante, sirven para boletos de rifa.</p>
+            <p><span className="font-semibold text-fg">Elige tu movimiento: </span>Funciona como piedra, papel o tijera: cada ataque vence a otro. Debajo verás a cuál técnica del rival le gana la tuya.</p>
+            <p><span className="font-semibold text-fg">Cobra con tranquilidad: </span>En cuanto se confirma tu pago, {pet.name} combate automáticamente. No tienes que tocar nada más.</p>
+            <p><span className="font-semibold text-fg">Gana monedas y consejos: </span>Si gana, el rival suelta de 1 a 3 monedas y te comparte un tip para cuidar tus ingresos. Si pierde, no pasa nada: tu dinero sigue intacto.</p>
+            <p><span className="font-semibold text-fg">Crece con tus ventas: </span>Cada cobro llena su barra de experiencia para que deje el cascarón y evolucione. Más adelante podrás canjear tus monedas por boletos de rifa.</p>
           </div>
         </div>
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-bg p-2 text-center">

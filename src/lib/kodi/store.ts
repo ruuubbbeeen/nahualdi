@@ -67,6 +67,7 @@ type Actions = {
   removeInvite: (vaquitaId: string, inviteId: string) => void;
   addEnvio: (input: { who: string; phone: string; amountCents: number; concept: string; numRef: string }) => void;
   removeEnvio: (id: string) => boolean;
+  cancelCharge: (numRef: string) => boolean;
   setStrategy: (id: SkillId) => void;
   wipePayments: () => void;
   dropPractice: () => void;
@@ -268,7 +269,7 @@ export const useKodi = create<Data & Actions>()(
         set((s) => {
           if (!Number.isInteger(input.amountCents) || input.amountCents < 1 || input.amountCents > 10_000_000) return s;
           if (s.movements.some((row) => row.id === input.id)) return s;
-          if (input.direction === "in" && !input.vaquitaId && s.cancelled.includes(input.numRef)) return s;
+          if (input.direction === "in" && s.cancelled.includes(input.numRef)) return s;
           const courier = courierName(input.direction, input.id);
           const movement: Movement = { ...input, at: Date.now(), courier };
           let vaquitas = s.vaquitas;
@@ -341,6 +342,17 @@ export const useKodi = create<Data & Actions>()(
         set({
           envios: current.envios.filter((item) => item.id !== id),
           cancelled: [...current.cancelled, row.numRef].slice(-40),
+        });
+        return true;
+      },
+      cancelCharge: (numRef) => {
+        const ref = String(numRef ?? "").slice(0, 12);
+        if (!/^\d{4,12}$/.test(ref)) return false;
+        const current = get();
+        if (current.movements.some((m) => m.direction === "in" && m.numRef === ref)) return false;
+        set({
+          cancelled: current.cancelled.includes(ref) ? current.cancelled : [...current.cancelled, ref].slice(-40),
+          envios: current.envios.filter((item) => item.numRef !== ref),
         });
         return true;
       },
