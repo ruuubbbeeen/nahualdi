@@ -3,7 +3,7 @@ import { MessageCircle, QrCode, Send, Swords, Users } from "lucide-react";
 import { BattlePlay, RpgPanel } from "@/components/kodi/rpg-panel";
 import { TOPICS } from "@/lib/kodi/faq";
 import { chargeNote, fieldPhone, fieldText, inviteSettled, makeRef, money, pesosToCents, sourceLabel, stageFor, ticketNote, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
-import { PETS, petById, type SpeciesId, type TypeId } from "@/lib/kodi/pets";
+import { PETS, petById, type SpeciesId } from "@/lib/kodi/pets";
 import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
 import { type BattleReport } from "@/lib/kodi/rpg";
 import { readPendingCharges, readSessionDemo, useKodi, writePendingCharges, writeSessionDemo, type ReceiveInput } from "@/lib/kodi/store";
@@ -41,10 +41,6 @@ function pollWait(mode: DataMode, attempt: number): number {
   return Math.min(mode === "full" ? 12_000 : 24_000, (mode === "full" ? 4_000 : 8_000) * attempt);
 }
 
-function motionClass(type: TypeId): string {
-  return type === "fire" ? " is-fire" : type === "plant" ? " is-plant" : " is-water";
-}
-
 export function KodiApp() {
   const petName = useKodi((s) => s.petName);
   const species = useKodi((s) => s.species);
@@ -69,9 +65,9 @@ export function KodiApp() {
   const [apiDraft, setApiDraft] = useState("");
   const [asDemo, setAsDemo] = useState(false);
   const [sessionLive, setSessionLive] = useState(false);
-  const [amountIn, setAmountIn] = useState("85.00");
-  const [conceptIn, setConceptIn] = useState("Tacos al pastor");
-  const [whoIn, setWhoIn] = useState("Cliente del puesto");
+  const [amountIn, setAmountIn] = useState("");
+  const [conceptIn, setConceptIn] = useState("");
+  const [whoIn, setWhoIn] = useState("");
   const [amountOut, setAmountOut] = useState("120.00");
   const [conceptOut, setConceptOut] = useState("Renta de la semana");
   const [whoOut, setWhoOut] = useState("Diego");
@@ -150,13 +146,21 @@ export function KodiApp() {
     }, 1500);
     void Promise.resolve(useKodi.persist.rehydrate()).finally(() => {
       if (cancel) return;
-      if (readSessionDemo()) setAsDemo(true);
+      if (readSessionDemo()) {
+        setAsDemo(true);
+        setAmountIn("85.00");
+        setConceptIn("Tacos al pastor");
+        setWhoIn("Cliente del puesto");
+      }
       setBooted(true);
       window.clearTimeout(giveUp);
       void peySession({ data: {} })
         .then((session) => {
           if (cancel || !session.live) return;
           setSessionLive(true);
+          setAmountIn("");
+          setConceptIn("");
+          setWhoIn("");
           const pending = readPendingCharges();
           if (pending.length > 0) {
             liveQueue.current = pending;
@@ -447,9 +451,15 @@ export function KodiApp() {
     setOpenQr(null);
     setBattle(null);
     setPickedId(null);
-    setAmountIn("85.00");
-    setConceptIn("Tacos al pastor");
-    setWhoIn("Cliente del puesto");
+    if (sessionLive) {
+      setAmountIn("");
+      setConceptIn("");
+      setWhoIn("");
+    } else {
+      setAmountIn("85.00");
+      setConceptIn("Tacos al pastor");
+      setWhoIn("Cliente del puesto");
+    }
     useKodi.getState().finishTour();
     setTab("cobrar");
     setTourStep(0);
@@ -618,9 +628,9 @@ export function KodiApp() {
         <ul className="grid gap-1.5">
           {PETS.map((option) => (
             <li key={option.id}>
-              <button type="button" className={"grid w-full grid-cols-[3.25rem_1fr] items-center gap-2 rounded-2xl border px-2 py-1.5 text-left " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
-                <span className="pet-thumb" style={{ width: "3.25rem", height: "3.25rem" }}>
-                  <img src={option.photo} alt="" width={52} height={52} decoding="async" fetchPriority={draftId === option.id ? "high" : "low"} className={"pet-thumb-img" + (calm ? "" : motionClass(option.type))} />
+              <button type="button" className={"grid w-full grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3 rounded-2xl border px-2 py-2 text-left transition duration-300 " + (draftId === option.id ? "border-gold" : "border-line")} onClick={() => setDraftId(option.id)}>
+                <span className={"pet-gif aspect-square is-" + option.type + (draftId === option.id ? " is-on" : "")}>
+                  <img src={option.photo} alt="" width={160} height={160} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-contain" />
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold">{option.name}</span>
@@ -657,6 +667,9 @@ export function KodiApp() {
               writeSessionDemo(false);
               setAsDemo(false);
               setSessionLive(true);
+              setAmountIn("");
+              setConceptIn("");
+              setWhoIn("");
               setApiDraft("");
               const pending = readPendingCharges();
               if (pending.length > 0) {
@@ -677,6 +690,9 @@ export function KodiApp() {
             writeSessionDemo(true);
             setAsDemo(true);
             setSessionLive(false);
+            setAmountIn("85.00");
+            setConceptIn("Tacos al pastor");
+            setWhoIn("Cliente del puesto");
             void clearPeyKey({ data: {} });
             useKodi.getState().createAccount(draftId);
           }}
@@ -694,12 +710,11 @@ export function KodiApp() {
 
   return (
     <main className={"mx-auto grid max-w-6xl gap-4 px-4 py-4" + (showTour ? " pb-44" : "")}>
-      <link rel="preload" as="image" href={pet.photo} />
       {dataMode === "off" && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">No hay internet. El cobro no se da por hecho hasta que vuelva la red.</p>}
       {dataMode === "slow" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles lentos. Revisamos el pago cada 16 segundos.</p>}
       {dataMode === "save" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles. Revisamos el pago cada 10 segundos para gastar menos.</p>}
       {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
-      <header className="grid max-w-full grid-cols-[minmax(0,28rem)_8.5rem] items-center gap-4 sm:grid-cols-[minmax(0,28rem)_14rem]">
+      <header className="grid max-w-full grid-cols-[minmax(0,1fr)_7.25rem] items-center gap-3 sm:grid-cols-[minmax(0,28rem)_13rem]">
         <div>
           <p className="text-xs font-semibold tracking-widest text-gold">NAHUALDINI</p>
           <h1 className="font-display text-3xl">{petName}</h1>
@@ -710,10 +725,8 @@ export function KodiApp() {
           </div>
           <p className="mt-2 text-xs text-muted">Entró {money(sum.inn)} · Salió {money(sum.out)} · {xp} XP</p>
         </div>
-        <div className="pet-blend pet-portrait">
-          <div className="pet-stage">
-            <img src={pet.photo} alt="" width={256} height={256} decoding="async" fetchPriority="high" className={"pet-portrait-img" + (calm ? "" : motionClass(pet.type))} />
-          </div>
+        <div className={"pet-gif pet-gif-lg aspect-square justify-self-end is-" + pet.type + " is-on"}>
+          <img src={pet.photo} alt="" width={320} height={320} loading="lazy" decoding="async" className="aspect-square h-full w-full rounded-2xl object-contain" />
         </div>
       </header>
       {watch && <p className="text-sm text-gold">{payState === "paid" ? "Ya cayó el pago." : payState === "expired" ? "Este QR ya venció. Si nadie pagó, arma otro." : payState === "pending" ? "Todavía no pagan. Seguimos revisando." : payTries > 0 ? `Sin respuesta. Reintento ${payTries}.` : "Revisando con CoDi…"}</p>}

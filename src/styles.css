@@ -82,6 +82,31 @@
   .nahualdi-ticket .sheet .row { display: flex !important; }
 }
 
+.pet-gif {
+  display: block;
+  width: 5.5rem;
+  aspect-ratio: 1;
+  flex: none;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: transparent;
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+.pet-gif-lg { width: 100%; max-width: 13rem; }
+.pet-gif img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.pet-gif.is-water { box-shadow: 0 0 0 1px rgb(34 211 238 / 40%), 0 0 18px rgb(34 211 238 / 32%); }
+.pet-gif.is-fire { box-shadow: 0 0 0 1px rgb(251 146 60 / 45%), 0 0 18px rgb(245 158 11 / 34%); }
+.pet-gif.is-plant { box-shadow: 0 0 0 1px rgb(52 211 153 / 45%), 0 0 18px rgb(16 185 129 / 32%); }
+@media (hover: hover) {
+  .pet-gif:hover { transform: translateY(-2px); }
+  .pet-gif.is-water:hover { box-shadow: 0 0 0 1px rgb(103 232 249 / 70%), 0 0 26px rgb(34 211 238 / 55%); }
+  .pet-gif.is-fire:hover { box-shadow: 0 0 0 1px rgb(253 186 116 / 75%), 0 0 26px rgb(245 158 11 / 55%); }
+  .pet-gif.is-plant:hover { box-shadow: 0 0 0 1px rgb(110 231 183 / 75%), 0 0 26px rgb(16 185 129 / 50%); }
+}
+.pet-gif.is-on { transform: translateY(-1px); }
+.pet-gif.is-water.is-on { box-shadow: 0 0 0 1px rgb(103 232 249 / 80%), 0 0 22px rgb(34 211 238 / 55%); }
+.pet-gif.is-fire.is-on { box-shadow: 0 0 0 1px rgb(253 186 116 / 85%), 0 0 22px rgb(245 158 11 / 55%); }
+.pet-gif.is-plant.is-on { box-shadow: 0 0 0 1px rgb(110 231 183 / 85%), 0 0 22px rgb(16 185 129 / 50%); }
 @media (prefers-reduced-motion: reduce) {
-  .pet-thumb-img, .pet-portrait-img { animation: none; }
+  .pet-gif, .pet-gif.is-on { transform: none; transition: none; }
 }

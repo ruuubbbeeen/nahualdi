@@ -41,8 +41,66 @@ async function expectedAmount(merchant: string, qrId: string, numRef: string): P
   }
 }
 
-function sameAmount(paid: number, expected: number): boolean {
-  return amountMatches(paid, expected) && paid > 0;
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+function pickString(bag: Record<string, unknown> | null, keys: string[]): string {
+  if (!bag) return "";
+  for (const key of keys) {
+    const value = bag[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  }
+  return "";
+}
+
+function peyBag(body: unknown): Record<string, unknown> | null {
+  const root = asRecord(body);
+  if (!root) return null;
+  const nested = asRecord(root.data) ?? asRecord(root.result) ?? asRecord(root.payload);
+  if (!nested) return root;
+  const found = pickString(nested, ["qrString", "qr_string", "qr", "qrCode", "qr_code", "code", "transactionId", "transaction_id", "id"]);
+  return found ? nested : root;
+}
+
+function publicPeyMessage(raw: string): string {
+  return raw
+    .replace(/[\u0000-\u001F]/g, " ")
+    .replace(/Bearer\s+\S+/gi, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 140);
+}
+
+function peyDetail(body: unknown): string {
+  const root = asRecord(body);
+  const nested = asRecord(root?.error) ?? asRecord(root?.data) ?? root;
+  const fromBag = pickString(nested, ["message", "detail", "description", "error"]);
+  const fromRoot = typeof root?.message === "string" ? root.message : typeof root?.error === "string" ? root.error : "";
+  return publicPeyMessage(fromBag || fromRoot);
+}
+
+async function readPeyBody(res: Response): Promise<unknown> {
+  const text = await res.text();
+  if (!text.trim()) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return { message: text.slice(0, 180) };
+  }
+}
+
+function logPey(label: string, status: number, body: unknown) {
+  const safe = JSON.stringify(body ?? null).replace(/Bearer\s+\S+/gi, "Bearer").slice(0, 800);
+  console.error(`[pey] ${label} HTTP ${status} ${safe}`);
+}
+
+function peyFailure(label: string, status: number, body: unknown, missing: string): string {
+  logPey(label, status, body);
+  const detail = peyDetail(body);
+  if (status < 200 || status >= 300) return detail ? `Pey rechazó el cobro (HTTP ${status}): ${detail}` : `Pey rechazó el cobro (HTTP ${status}).`;
+  return missing;
 }
 
 async function peyFetch(url: string, init: { method: string; headers: Record<string, string>; body?: string }): Promise<Response> {
@@ -72,6 +130,10 @@ function settled(status: string, datePaid: unknown): boolean {
   const name = status.toUpperCase();
   if (name === "PAID" || name === "COMPLETED" || name === "LIQUIDATED") return true;
   return typeof datePaid === "number" && Number.isFinite(datePaid) && datePaid > 0;
+}
+
+function sameAmount(paid: number, expected: number): boolean {
+  return amountMatches(paid, expected) && paid > 0;
 }
 
 export const savePeyKey = createServerFn({ method: "POST" })
@@ -196,15 +258,13 @@ export const createCodiQr = createServerFn({ method: "POST" })
       const res = await peyFetch("https://api.pey.mx/codi/qr", {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ amount: pesos, concept, expiration: 900, numRef }),
+        body: JSON.stringify({ amount: pesos, concept, expiration: 900, numRef: String(numRef) }),
       });
-      const body = (await res.json()) as { id?: string; qrString?: string; qr?: string; message?: string };
-      const qrString = body.qrString || body.qr || "";
-      if (!res.ok || !qrString || !body.id) {
-        const message = String(body.message ?? "").replace(/[\u0000-\u001F]/g, "").trim().slice(0, 140);
-        return { ok: false, error: message || "Pey no armó el QR. Revisa la llave y que tu cuenta CoDi esté activa." };
-      }
-      const id = body.id.slice(0, 80);
+      const raw = await readPeyBody(res);
+      const bag = peyBag(raw);
+      const qrString = pickString(bag, ["qrString", "qr_string", "qr", "qrCode", "qr_code", "code"]);
+      const id = pickString(bag, ["id", "qrId", "codiQrId"]).slice(0, 80);
+      if (!res.ok || !qrString || !id) return { ok: false, error: peyFailure("codi/qr", res.status, raw, "Respuesta inesperada de Pey: faltan campos QR") };
       const qrDataUrl = await drawQr(qrString);
       try {
         await keepCharge({ id, key, kind: "qr", numRef, amountCents, concept });
@@ -247,20 +307,19 @@ export const sendCodiPush = createServerFn({ method: "POST" })
       const res = await peyFetch("https://api.pey.mx/codi/pn", {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ amount: Number((amountCents / 100).toFixed(2)), concept, phoneNumber: phone, expiration: 900, numRef }),
+        body: JSON.stringify({ amount: Number((amountCents / 100).toFixed(2)), concept, phoneNumber: phone, expiration: 900, numRef: String(numRef) }),
       });
-      const body = (await res.json()) as { transactionId?: string; codiId?: string; message?: string };
-      if (!res.ok || !body.transactionId) {
-        const message = String(body.message ?? "").replace(/[\u0000-\u001F]/g, "").trim().slice(0, 140);
-        return { ok: false, error: message || "Pey no mandó el aviso. Revisa el celular y que tu cuenta CoDi esté activa." };
-      }
-      const id = body.transactionId.slice(0, 80);
+      const raw = await readPeyBody(res);
+      const bag = peyBag(raw);
+      const id = pickString(bag, ["transactionId", "transaction_id", "id"]).slice(0, 80);
+      const codiId = pickString(bag, ["codiId", "codi_id"]) || null;
+      if (!res.ok || !id) return { ok: false, error: peyFailure("codi/pn", res.status, raw, "Respuesta inesperada de Pey: falta el aviso") };
       try {
         await keepCharge({ id, key, kind: "push", numRef, amountCents, concept });
       } catch {
         return { ok: false, error: "No se pudo registrar el cobro en el servidor. Intenta de nuevo." };
       }
-      return { ok: true, mode: "live", id, codiId: body.codiId ?? null, phone, numRef, concept, amountCents };
+      return { ok: true, mode: "live", id, codiId, phone, numRef, concept, amountCents };
     } catch {
       return { ok: false, error: "Se cortó la red al enviar. Inténtalo otra vez." };
     }
