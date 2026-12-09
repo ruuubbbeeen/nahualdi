@@ -739,18 +739,18 @@ export function KodiApp() {
       <main className="mx-auto grid max-w-lg gap-2 px-4 py-3">
         <h1 className="font-display text-3xl">Bienvenido a <span className="text-gold">Nahualdini</span></h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
-        <p className="text-justify text-sm leading-5 text-muted">Elige a tu compañero. Se queda contigo y, cada vez que entre un pago, él lo recibe.</p>
+        <p className="text-justify text-sm leading-5 text-muted">Elige a tu ajolote elemental. Te acompañará de forma permanente y recibirá contigo cada pago que entre a tu caja.</p>
         <PetChoices draftId={draftId} onPick={setDraftId} />
         <label className="text-sm">
-          Llave de Pey
-          <input className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" type="password" autoComplete="off" value={apiDraft} placeholder="Pégala aquí para poder cobrar" onChange={(e) => setApiDraft(e.target.value)} />
+          Llave de acceso de Pey
+          <input className="mt-1 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm" type="password" autoComplete="off" value={apiDraft} placeholder="Pega aquí tu API Key para activar cobros reales" onChange={(e) => setApiDraft(e.target.value)} />
         </label>
         <div className="grid gap-0.5 text-justify text-sm leading-5 text-muted">
-          <p className="font-semibold text-fg">Cómo entrar</p>
-          <p>1. Elige a tu ajolote. Ese se queda contigo y es quien recibe cada pago.</p>
-          <p>2. Si ya tienes llave de Pey, pégala y toca Entrar. La caja la prueba y, si Pey la acepta, queda lista. Cuando cobres, le pregunta sola si ya pagaron. No tienes que pegar ningún secreto.</p>
-          <p>3. Si todavía no tienes llave, toca Demo. Puedes probar todo con calma: nadie paga y no se mueve dinero.</p>
-          <p>4. Si vuelves al inicio, se borra lo de esta vez. Hay que elegir otra vez al ajolote y, si quieres cobrar de verdad, pegar la llave de nuevo.</p>
+          <p className="font-semibold text-fg">Cómo empezar</p>
+          <p>1. Elige a tu ajolote. Será tu compañero permanente y celebrará cada venta contigo.</p>
+          <p>2. Conecta tu llave de Pey. Pégala arriba y toca Entrar. La caja la validará al instante para activar tus cobros reales con CoDi y confirmar tus pagos automáticamente.</p>
+          <p>3. Explora en modo Demo. Si aún no tienes tu llave, toca Demo para probar todas las funciones con calma y sin mover dinero real.</p>
+          <p>4. Control total de tu sesión. Si decides volver al inicio, se limpiarán los datos de esta sesión y podrás elegir mascota o ingresar tu llave nuevamente.</p>
         </div>
         {error && <p className="text-sm text-gold">{error}</p>}
         <button
@@ -1303,7 +1303,7 @@ export function KodiApp() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Volver al inicio">
           <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4">
             <h2 className="font-display text-2xl">¿Volver al inicio?</h2>
-            <p className="text-justify text-sm text-muted">Se borra todo: los pagos, la vaquita, las monedas y la mascota. Regresas al inicio de la app y hay que elegir otra vez.</p>
+            <p className="text-justify text-sm text-muted">Se reiniciará toda la sesión actual y se borrarán tus pagos, la vaquita, las monedas y el progreso de tu mascota. Volverás a la pantalla principal para configurar tu cuenta y elegir un ajolote desde cero.</p>
             <button type="button" className={primary} onClick={() => {
               setResetAsk(false);
               setAsDemo(false);
