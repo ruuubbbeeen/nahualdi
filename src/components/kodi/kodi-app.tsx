@@ -737,7 +737,7 @@ export function KodiApp() {
       <>
       <Ambient id={preview.id} />
       <main className="mx-auto grid max-w-lg gap-2 px-4 py-3">
-        <h1 className="font-display text-3xl">Bienvenido a <span className="text-gold">Nahualdini</span></h1>
+        <h1 className="text-center font-display text-3xl">Bienvenido a <span className="text-gold">Nahualdini</span></h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
         <p className="text-justify text-sm leading-5 text-muted">Elige a tu ajolote elemental. Te acompañará de forma permanente y recibirá contigo cada pago que entre a tu caja.</p>
         <PetChoices draftId={draftId} onPick={setDraftId} />
