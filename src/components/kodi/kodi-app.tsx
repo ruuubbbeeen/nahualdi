@@ -299,17 +299,7 @@ export function KodiApp() {
         return;
       }
       const now = Date.now();
-      const pending = (liveQueue.current.length > 0 ? liveQueue.current.slice() : [watch]).filter((item) => {
-        if (item.until > now) return true;
-        dropWatch(item.numRef);
-        if (openQr?.numRef === item.numRef) setOpenQr(null);
-        return false;
-      });
-      if (pending.length === 0) {
-        setPayState("expired");
-        setLinkNote("Este QR ya venció. Si nadie pagó, arma otro.");
-        return;
-      }
+      const pending = liveQueue.current.length > 0 ? liveQueue.current.slice() : [watch];
       void Promise.all(
         pending.map((item) =>
           syncCodiCharge({ data: { qrId: item.qrId, numRef: item.numRef } })
@@ -321,17 +311,20 @@ export function KodiApp() {
         let paidOne = false;
         let waiting = false;
         let failed = false;
+        let expired = false;
         for (const { item, res } of results) {
+          const late = item.until <= now;
           if (!res) {
             failed = true;
             continue;
           }
           if (res.events.length > 0) {
-            paidOne = true;
+            let landed = false;
             for (const event of res.events) {
+              if (!Number.isInteger(event.amountCents) || Math.abs(event.amountCents - item.amountCents) > 1) continue;
               land({
                 id: event.transactionId,
-                amountCents: event.amountCents || item.amountCents,
+                amountCents: event.amountCents,
                 concept: item.concept,
                 counterparty: item.counterparty,
                 numRef: event.numRef || item.numRef,
@@ -340,14 +333,34 @@ export function KodiApp() {
                 vaquitaId: item.vaquitaId,
                 direction: "in",
               });
+              landed = true;
             }
+            if (!landed) {
+              if (late) {
+                dropWatch(item.numRef);
+                if (openQr?.numRef === item.numRef) setOpenQr(null);
+                expired = true;
+              } else waiting = true;
+              continue;
+            }
+            paidOne = true;
             dropWatch(item.numRef);
             if (openQr?.numRef === item.numRef) setOpenQr(null);
             continue;
           }
-          if (res.status === "pending") waiting = true;
+          if (late && res.status === "pending") {
+            dropWatch(item.numRef);
+            if (openQr?.numRef === item.numRef) setOpenQr(null);
+            expired = true;
+            continue;
+          }
+          if (res.status === "pending" || late) waiting = true;
         }
         if (paidOne) setPayState("paid");
+        else if (expired && liveQueue.current.length === 0) {
+          setPayState("expired");
+          setLinkNote("Este QR ya venció y Pey no marcó el pago. Si alguien ya pagó, revísalo en Pey antes de armar otro.");
+        }
         else setPayState(waiting ? "pending" : "wait");
         if (failed) {
           attempt += 1;
@@ -592,7 +605,7 @@ export function KodiApp() {
         <div className="grid gap-0.5 text-justify text-sm leading-5 text-muted">
           <p className="font-semibold text-fg">Cómo entrar</p>
           <p>1. Elige a tu ajolote. Ese se queda contigo y es quien recibe cada pago.</p>
-          <p>2. Si ya tienes llave de Pey, pégala y toca Entrar. Así el QR cobra de verdad, desde el banco de quien paga. La llave no se queda en la página.</p>
+          <p>2. Si ya tienes llave de Pey, pégala y toca Entrar. La caja la prueba y, si Pey la acepta, queda lista. Cuando cobres, le pregunta sola si ya pagaron. No tienes que pegar ningún secreto.</p>
           <p>3. Si todavía no tienes llave, toca Demo. Puedes probar todo con calma: nadie paga y no se mueve dinero.</p>
           <p>4. Si vuelves al inicio, se borra lo de esta vez. Hay que elegir otra vez al ajolote y, si quieres cobrar de verdad, pegar la llave de nuevo.</p>
         </div>
@@ -613,6 +626,11 @@ export function KodiApp() {
               setAsDemo(false);
               setSessionLive(true);
               setApiDraft("");
+              const pending = readPendingCharges();
+              if (pending.length > 0) {
+                liveQueue.current = pending;
+                setWatch(pending[0]);
+              }
               useKodi.getState().createAccount(draftId);
             }).catch(() => setError("No se pudo guardar la llave. Revisa tu conexión.")).finally(() => setSavingKey(false));
           }}
@@ -790,7 +808,7 @@ export function KodiApp() {
           )}
           {tab === "vaquita" && (
             <div className="grid gap-4">
-              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const title = fieldText(vaquitaTitle); const goal = readMoney(vaquitaGoal); const share = readMoney(vaquitaShare); if (!title) return setError("Ponle un nombre a la vaquita, para que sepan de qué es."); if (goal == null || share == null) return; if (share > goal) return setError("La parte de cada quien no puede ser mayor que la meta."); setError(null); const id = useKodi.getState().createVaquita({ title, goalCents: goal, shareCents: share }); if (id) setVaquitaFocus(id); }}>
+              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const title = fieldText(vaquitaTitle); const goal = readMoney(vaquitaGoal); const share = readMoney(vaquitaShare); if (!title) return setError("Ponle un nombre a la vaquita, para que sepan de qué es."); if (goal == null || share == null) return; if (share > goal) return setError("La parte de cada quien no puede ser mayor que la meta."); if (goal % share !== 0) return setError(`Con esa parte la meta no cierra. Sobrarían ${money(goal % share)}. Ajusta la meta o la parte para que no quede un centavo suelto.`); setError(null); const id = useKodi.getState().createVaquita({ title, goalCents: goal, shareCents: share }); if (id) setVaquitaFocus(id); }}>
                 <h2 className="font-display text-2xl">Vaquita</h2>
                 <p className="text-justify text-sm text-muted">Pon para qué es, la meta y la parte de cada quien. Tú pagas la tuya con el QR y a los demás les mandas la suya por WhatsApp. Aquí ves quién ya puso su parte.</p>
                 <label className="text-sm">Para qué<input className={field} maxLength={40} value={vaquitaTitle} onChange={(e) => setVaquitaTitle(e.target.value)} /></label>

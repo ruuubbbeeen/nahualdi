@@ -296,7 +296,7 @@ export const useKodi = create<Data & Actions>()(
       },
       createVaquita: (input) => {
         const title = fieldText(input.title);
-        if (!title || !Number.isInteger(input.goalCents) || !Number.isInteger(input.shareCents) || input.goalCents < 100 || input.shareCents < 100 || input.shareCents > input.goalCents || input.goalCents > 10_000_000) return "";
+        if (!title || !Number.isInteger(input.goalCents) || !Number.isInteger(input.shareCents) || input.goalCents < 100 || input.shareCents < 100 || input.shareCents > input.goalCents || input.goalCents > 10_000_000 || input.goalCents % input.shareCents !== 0) return "";
         const id = crypto.randomUUID();
         set((s) => ({
           vaquitas: [{ id, title, goalCents: input.goalCents, shareCents: input.shareCents, contributions: [], invites: [], celebrated: false }, ...s.vaquitas].slice(0, 20),
