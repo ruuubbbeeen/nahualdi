@@ -41,6 +41,22 @@ function pollWait(mode: DataMode, attempt: number): number {
   return Math.min(mode === "full" ? 12_000 : 24_000, (mode === "full" ? 4_000 : 8_000) * attempt);
 }
 
+function ambientClass(id: SpeciesId): string {
+  if (id === "xiuhte") return "bg-elxidotl";
+  if (id === "cacao") return "bg-cacaolotl";
+  return "bg-korilotl";
+}
+
+function Ambient({ id }: { id: SpeciesId }) {
+  return (
+    <div className={"ambient " + ambientClass(id)} aria-hidden="true">
+      <span className="edge-left" />
+      <span className="edge-right" />
+      <span className="edge-particles" />
+    </div>
+  );
+}
+
 export function KodiApp() {
   const petName = useKodi((s) => s.petName);
   const species = useKodi((s) => s.species);
@@ -219,7 +235,13 @@ export function KodiApp() {
   }, []);
 
   useEffect(() => {
-    for (const [key, value] of Object.entries(preview.palette)) document.documentElement.style.setProperty(key, value);
+    const root = document.documentElement;
+    for (const [key, value] of Object.entries(preview.palette)) root.style.setProperty(key, value);
+    const edge = preview.id === "xiuhte" ? "#e7b34a" : preview.id === "cacao" ? "#34d399" : "#22d3ee";
+    root.style.setProperty("--ambient", preview.palette["--color-bg"]);
+    root.style.setProperty("--edge", edge);
+    root.classList.remove("bg-korilotl", "bg-elxidotl", "bg-cacaolotl");
+    root.classList.add(ambientClass(preview.id));
   }, [preview]);
 
   useEffect(() => {
@@ -621,6 +643,8 @@ export function KodiApp() {
   const home = (!created || (!sessionLive && !asDemo));
   if (home) {
     return (
+      <>
+      <Ambient id={preview.id} />
       <main className="mx-auto grid max-w-lg gap-2 px-4 py-3">
         <h1 className="font-display text-3xl">Bienvenido a <span className="text-gold">Nahualdini</span></h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
@@ -703,12 +727,15 @@ export function KodiApp() {
         <button type="button" className={ghost + " min-h-9"} onClick={() => setGrc(true)}>Privacidad y cumplimiento</button>
         {grc && <GrcNotice onClose={() => setGrc(false)} />}
       </main>
+      </>
     );
   }
 
   const picked = movements.find((m) => m.id === (pickedId ?? movements[0]?.id)) ?? null;
 
   return (
+    <>
+    <Ambient id={preview.id} />
     <main className={"mx-auto grid max-w-6xl gap-4 px-4 py-4" + (showTour ? " pb-44" : "")}>
       {dataMode === "off" && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">No hay internet. El cobro no se da por hecho hasta que vuelva la red.</p>}
       {dataMode === "slow" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles lentos. Revisamos el pago cada 16 segundos.</p>}
@@ -1212,6 +1239,7 @@ export function KodiApp() {
         </div>
       )}
     </main>
+    </>
   );
 }
 

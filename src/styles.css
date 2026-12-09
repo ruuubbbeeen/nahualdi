@@ -14,11 +14,12 @@
 }
 
 @layer base {
-  html { color-scheme: dark; }
+  html { color-scheme: dark; background: var(--ambient); }
   body {
     margin: 0;
     min-height: 100dvh;
-    background: var(--color-bg);
+    background: transparent;
+    isolation: isolate;
     color: var(--color-fg);
     font-family: var(--font-sans);
     line-height: 1.5;
@@ -109,4 +110,89 @@
 .pet-gif.is-plant.is-on { box-shadow: 0 0 0 1px rgb(110 231 183 / 85%), 0 0 22px rgb(16 185 129 / 50%); }
 @media (prefers-reduced-motion: reduce) {
   .pet-gif, .pet-gif.is-on { transform: none; transition: none; }
+}
+
+@property --ambient {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #12343f;
+}
+@property --edge {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #22d3ee;
+}
+
+.ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--ambient);
+  transition: --ambient 0.8s ease, --edge 0.8s ease, background-color 0.8s ease;
+}
+.ambient::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(ellipse 74% 70% at 50% 46%, var(--ambient) 0%, var(--ambient) 62%, transparent 100%);
+}
+.edge-left,
+.edge-right,
+.edge-particles {
+  position: absolute;
+  will-change: transform;
+}
+.edge-left,
+.edge-right {
+  top: -12%;
+  bottom: -12%;
+  width: min(28vw, 16rem);
+  filter: blur(18px);
+  opacity: 0.7;
+}
+.edge-left {
+  left: -6%;
+  background:
+    radial-gradient(circle at 0% 10%, var(--edge), transparent 46%),
+    radial-gradient(circle at 0% 90%, var(--edge), transparent 46%),
+    radial-gradient(ellipse at 0% 50%, var(--edge), transparent 70%);
+  animation: edge-drift 18s ease-in-out infinite alternate;
+}
+.edge-right {
+  right: -6%;
+  background:
+    radial-gradient(circle at 100% 12%, var(--edge), transparent 46%),
+    radial-gradient(circle at 100% 88%, var(--edge), transparent 46%),
+    radial-gradient(ellipse at 100% 50%, var(--edge), transparent 70%);
+  animation: edge-drift 22s ease-in-out infinite alternate-reverse;
+}
+.edge-particles {
+  inset: 0;
+  opacity: 0.5;
+  background-image:
+    radial-gradient(circle at 5% 20%, var(--edge) 0 2px, transparent 3px),
+    radial-gradient(circle at 8% 74%, var(--edge) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 3% 48%, var(--edge) 0 1px, transparent 2px),
+    radial-gradient(circle at 95% 26%, var(--edge) 0 2px, transparent 3px),
+    radial-gradient(circle at 92% 78%, var(--edge) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 97% 52%, var(--edge) 0 1px, transparent 2px);
+  animation: edge-drift 26s ease-in-out infinite alternate;
+}
+.bg-korilotl { --ambient: #12343f; --edge: #22d3ee; }
+.bg-elxidotl { --ambient: #360903; --edge: #e7b34a; }
+.bg-cacaolotl { --ambient: #0d3b2e; --edge: #34d399; }
+
+@keyframes edge-drift {
+  from { transform: translate3d(0, -3%, 0); }
+  to { transform: translate3d(0, 4%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge-left, .edge-right, .edge-particles { animation: none; }
+}
+@media print {
+  .ambient { display: none !important; }
 }
