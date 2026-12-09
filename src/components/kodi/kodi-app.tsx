@@ -1551,7 +1551,7 @@ function IpNotice({ onClose }: { onClose: () => void }) {
         <h2 className="font-display text-2xl">Aviso de Propiedad Intelectual y Autoría</h2>
         <div className="grid min-h-0 gap-3 overflow-auto text-justify">
           <p className="font-semibold">© 2026 Rubén Muñoz Ramírez / Equipo dunfunk. Todos los derechos reservados.</p>
-          <p>Nahualdini, su código fuente, arquitectura de software, diseño de interfaz (UI/UX), textos, mecánicas de gamificación, conceptos visuales y los personajes originales Korilotl, Elxidotl y Cacaolotl son creaciones intelectuales originales desarrolladas por Rubén Muñoz Ramírez (Equipo dunfunk), con fecha de creación y primera divulgación pública en diciembre de 2026.</p>
+          <p>Nahualdini, su código fuente, arquitectura de software, diseño de interfaz (UI/UX), textos, mecánicas de gamificación, conceptos visuales y los personajes originales Korilotl, Elxidotl y Cacaolotl, así como la denominación dunfunk / Equipo dunfunk como nombre de empresa o proyecto, son creaciones originales de Rubén Muñoz Ramírez, con fecha de creación y primera divulgación pública en diciembre de 2026.</p>
           <p>Esta obra se encuentra protegida por la Ley Federal del Derecho de Autor de los Estados Unidos Mexicanos y los tratados internacionales aplicables en materia de propiedad intelectual. Queda estrictamente prohibida su reproducción total o parcial, copia, ingeniería inversa, distribución, modificación o explotación comercial sin la autorización previa y por escrito de su autor.</p>
           <p>Las marcas CoDi® (Banco de México) y Pey® pertenecen a sus respectivos titulares y se mencionan únicamente con fines de integración técnica.</p>
         </div>
