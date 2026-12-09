@@ -83,6 +83,7 @@
   .nahualdi-ticket .sheet .row { display: flex !important; }
 }
 
+.xp-bar { background: #ffe14a; }
 .pet-gif {
   display: block;
   width: 5.5rem;

@@ -748,7 +748,7 @@ export function KodiApp() {
           <p className="text-sm text-muted">{pet.species} · {stage.name}</p>
           <p className="mt-2 rounded-2xl bg-surface px-3 py-2 text-sm">{lastLine}</p>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface">
-            <div className="h-full bg-gold" style={{ width: `${Math.round(stage.progress * 100)}%` }} />
+            <div className="xp-bar h-full" style={{ width: `${Math.round(stage.progress * 100)}%` }} />
           </div>
           <p className="mt-2 text-xs text-muted">Entró {money(sum.inn)} · Salió {money(sum.out)} · {xp} XP</p>
         </div>
@@ -1116,7 +1116,7 @@ export function KodiApp() {
         <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Monto">
           <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4">
             <h2 className="font-display text-2xl">Ese monto no alcanza</h2>
-            <p className="text-sm text-muted">Todo es en pesos mexicanos. Tiene que ser de $1.00 para arriba, y no más de $100,000.00. Si pones cero, un número negativo o algo que no es un monto, lo dejamos pasar: aquí no se cobra así.</p>
+            <p className="text-sm text-muted">Todo es en pesos mexicanos. El mínimo es $0.01 y el máximo $100,000.00. Cero, un número negativo o algo que no sea un monto no se cobra.</p>
             <button type="button" className={primary} onClick={() => setMoneyWarn(false)}>Entendido</button>
           </div>
         </div>

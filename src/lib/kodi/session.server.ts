@@ -269,7 +269,7 @@ export async function signDemoLink(data: Partial<ChargeLink> | undefined): Promi
   const who = String(data?.who ?? "").replace(/[\u0000-\u001F]/g, "").trim().slice(0, 40);
   const ref = String(data?.ref ?? "").replace(/\D/g, "").slice(0, 12);
   const vaquita = String(data?.vaquita ?? "").replace(/[^\w-]/g, "").slice(0, 40);
-  if (typeof amountCents !== "number" || !Number.isInteger(amountCents) || amountCents < 100 || amountCents > 10_000_000 || !concept || !who || !ref) return { ok: false, error: "No pude armar el enlace." };
+  if (typeof amountCents !== "number" || !Number.isInteger(amountCents) || amountCents < 1 || amountCents > 10_000_000 || !concept || !who || !ref) return { ok: false, error: "No pude armar el enlace." };
   let caja = "";
   try {
     caja = await cajaOf();

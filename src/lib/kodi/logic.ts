@@ -60,9 +60,9 @@ export function pesosToCents(raw: string): number | null {
   const text = String(raw ?? "").trim().slice(0, 12);
   if (!/^\d{1,6}([.,]\d{1,2})?$/.test(text)) return null;
   const n = Number(text.replace(",", "."));
-  if (!Number.isFinite(n) || n < 1 || n > 100_000) return null;
+  if (!Number.isFinite(n) || n < 0.01 || n > 100_000) return null;
   const cents = Math.round(n * 100);
-  if (!Number.isInteger(cents) || cents < 100 || cents > 10_000_000) return null;
+  if (!Number.isInteger(cents) || cents < 1 || cents > 10_000_000) return null;
   return cents;
 }
 

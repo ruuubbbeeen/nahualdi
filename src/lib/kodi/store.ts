@@ -253,7 +253,7 @@ export const useKodi = create<Data & Actions>()(
         let added = false;
         let battle: BattleReport | null = null;
         set((s) => {
-          if (!Number.isInteger(input.amountCents) || input.amountCents < 100 || input.amountCents > 10_000_000) return s;
+          if (!Number.isInteger(input.amountCents) || input.amountCents < 1 || input.amountCents > 10_000_000) return s;
           if (s.movements.some((row) => row.id === input.id)) return s;
           if (input.direction === "in" && !input.vaquitaId && s.cancelled.includes(input.numRef)) return s;
           const courier = courierName(input.direction, input.id);
@@ -296,7 +296,7 @@ export const useKodi = create<Data & Actions>()(
       },
       createVaquita: (input) => {
         const title = fieldText(input.title);
-        if (!title || !Number.isInteger(input.goalCents) || !Number.isInteger(input.shareCents) || input.goalCents < 100 || input.shareCents < 100 || input.shareCents > input.goalCents || input.goalCents > 10_000_000 || input.goalCents % input.shareCents !== 0) return "";
+        if (!title || !Number.isInteger(input.goalCents) || !Number.isInteger(input.shareCents) || input.goalCents < 1 || input.shareCents < 1 || input.shareCents > input.goalCents || input.goalCents > 10_000_000 || input.goalCents % input.shareCents !== 0) return "";
         const id = crypto.randomUUID();
         set((s) => ({
           vaquitas: [{ id, title, goalCents: input.goalCents, shareCents: input.shareCents, contributions: [], invites: [], celebrated: false }, ...s.vaquitas].slice(0, 20),
@@ -317,7 +317,7 @@ export const useKodi = create<Data & Actions>()(
         })),
       addEnvio: (input) =>
         set((s) => {
-          if (!Number.isInteger(input.amountCents) || input.amountCents < 100 || input.amountCents > 10_000_000) return s;
+          if (!Number.isInteger(input.amountCents) || input.amountCents < 1 || input.amountCents > 10_000_000) return s;
           return { envios: [{ id: crypto.randomUUID(), who: input.who.trim().slice(0, 40) || "Alguien", phone: input.phone.replace(/\D/g, "").slice(-10), amountCents: input.amountCents, concept: input.concept.slice(0, 40), numRef: input.numRef, at: Date.now() }, ...s.envios].slice(0, 20) };
         }),
       removeEnvio: (id) => {

@@ -45,7 +45,7 @@ export function RpgPanel() {
               <span className="text-muted">Nivel {xpLevel(xp)} · {stage.name} · {coins} {coins === 1 ? "moneda" : "monedas"}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-bg">
-              <div className="h-full bg-gold transition-[width] duration-500" style={{ width: `${Math.round(stage.progress * 100)}%` }} />
+              <div className="xp-bar h-full transition-[width] duration-500" style={{ width: `${Math.round(stage.progress * 100)}%` }} />
             </div>
             <p className="text-sm text-muted">{record}{stage.next ? ` La barra va hacia ${stage.next}.` : " Ya está en la última etapa."}</p>
           </div>
