@@ -45,6 +45,7 @@ type Data = {
   coins: number;
   strategy: SkillId;
   lastBattle: BattleReport | null;
+  guided: boolean;
 };
 
 type Actions = {
@@ -61,6 +62,8 @@ type Actions = {
   removeEnvio: (id: string) => boolean;
   setStrategy: (id: SkillId) => void;
   wipePayments: () => void;
+  dropPractice: (numRef: string) => void;
+  finishTour: () => void;
 };
 
 function nameForSpecies(id: SpeciesId): string {
@@ -162,9 +165,10 @@ function sanitize(raw: Partial<Data> | null): Partial<Data> {
   const vaquitas = Array.isArray(raw.vaquitas) ? raw.vaquitas.filter((row) => row && typeof row.id === "string" && Array.isArray(row.contributions)).slice(0, 20) : [];
   const chat = Array.isArray(raw.chat) ? raw.chat.filter((row) => row && typeof row.text === "string").slice(0, 30) : [];
   const strategy: SkillId = raw.strategy === "escama" || raw.strategy === "mensajero" ? raw.strategy : "coletazo";
+  const guided = raw.guided === false ? false : true;
   const xp = typeof raw.xp === "number" && Number.isFinite(raw.xp) && raw.xp >= 0 ? Math.min(Math.floor(raw.xp), 1_000_000) : 0;
   const coins = typeof raw.coins === "number" && Number.isFinite(raw.coins) && raw.coins >= 0 ? Math.min(Math.floor(raw.coins), 1_000_000) : 0;
-  return { ...raw, species, movements, vaquitas, envios, cancelled, chat, strategy, xp, coins };
+  return { ...raw, species, movements, vaquitas, envios, cancelled, chat, strategy, xp, coins, guided };
 }
 
 export const useKodi = create<Data & Actions>()(
@@ -185,9 +189,10 @@ export const useKodi = create<Data & Actions>()(
       coins: 0,
       strategy: "coletazo",
       lastBattle: null,
+      guided: true,
       createAccount: (species) => {
         const pet = petById(species);
-        set({ created: true, species, petName: pet.name, lastLine: `${pet.name} ya está contigo. Cada cobro lo recibe él.` });
+        set({ created: true, species, petName: pet.name, guided: false, lastLine: `${pet.name} ya está contigo. Cada cobro lo recibe él.` });
       },
       reopenPick: () => set({
         created: false,
@@ -203,6 +208,7 @@ export const useKodi = create<Data & Actions>()(
         coins: 0,
         strategy: "coletazo",
         lastBattle: null,
+        guided: false,
       }),
       say: (text) => set({ lastLine: text }),
       pushKodi: (text) =>
@@ -212,6 +218,7 @@ export const useKodi = create<Data & Actions>()(
         })),
       receive: (input) => {
         const s = get();
+        if (!Number.isInteger(input.amountCents) || input.amountCents < 100 || input.amountCents > 10_000_000) return { added: false, battle: null };
         if (s.movements.some((row) => row.id === input.id)) return { added: false, battle: null };
         if (input.direction === "in" && !input.vaquitaId && s.cancelled.includes(input.numRef)) return { added: false, battle: null };
         const courier = courierName(input.direction, input.id);
@@ -251,6 +258,7 @@ export const useKodi = create<Data & Actions>()(
         return { added: true, battle };
       },
       createVaquita: (input) => {
+        if (!Number.isInteger(input.goalCents) || !Number.isInteger(input.shareCents) || input.goalCents < 100 || input.shareCents < 100 || input.shareCents > input.goalCents || input.goalCents > 10_000_000) return "";
         const id = crypto.randomUUID();
         set((s) => ({
           vaquitas: [{ id, title: input.title, goalCents: input.goalCents, shareCents: input.shareCents, contributions: [], invites: [], celebrated: false }, ...s.vaquitas].slice(0, 20),
@@ -267,9 +275,10 @@ export const useKodi = create<Data & Actions>()(
           vaquitas: s.vaquitas.map((v) => (v.id === vaquitaId ? { ...v, invites: v.invites.filter((invite) => invite.id !== inviteId) } : v)),
         })),
       addEnvio: (input) =>
-        set((s) => ({
-          envios: [{ id: crypto.randomUUID(), who: input.who.trim().slice(0, 40) || "Alguien", phone: input.phone.replace(/\D/g, "").slice(-10), amountCents: input.amountCents, concept: input.concept.slice(0, 40), numRef: input.numRef, at: Date.now() }, ...s.envios].slice(0, 20),
-        })),
+        set((s) => {
+          if (!Number.isInteger(input.amountCents) || input.amountCents < 100 || input.amountCents > 10_000_000) return s;
+          return { envios: [{ id: crypto.randomUUID(), who: input.who.trim().slice(0, 40) || "Alguien", phone: input.phone.replace(/\D/g, "").slice(-10), amountCents: input.amountCents, concept: input.concept.slice(0, 40), numRef: input.numRef, at: Date.now() }, ...s.envios].slice(0, 20) };
+        }),
       removeEnvio: (id) => {
         const current = get();
         const row = current.envios.find((item) => item.id === id);
@@ -286,6 +295,22 @@ export const useKodi = create<Data & Actions>()(
         set({ strategy: id });
       },
       wipePayments: () => set({ movements: [], lastBattle: null }),
+      dropPractice: (numRef) =>
+        set((s) => {
+          const row = s.movements.find((m) => m.numRef === numRef && m.source === "demo" && m.concept === "Prueba del tutorial");
+          if (!row) return s;
+          const won = s.lastBattle?.over === "win";
+          return {
+            movements: s.movements.filter((m) => m.id !== row.id),
+            lastBattle: null,
+            xp: Math.max(0, s.xp - xpFor(row.amountCents)),
+            coins: Math.max(0, s.coins - (won ? s.lastBattle?.loot ?? 0 : 0)),
+            wins: won ? Math.max(0, s.wins - 1) : s.wins,
+            losses: s.lastBattle && !won ? Math.max(0, s.losses - 1) : s.losses,
+            lastLine: `${s.petName} ya está contigo. Cada cobro lo recibe él.`,
+          };
+        }),
+      finishTour: () => set({ guided: true }),
     }),
     {
       name: "nahualdi-v1",
@@ -307,6 +332,7 @@ export const useKodi = create<Data & Actions>()(
         coins: s.coins,
         strategy: s.strategy,
         lastBattle: s.lastBattle,
+        guided: s.guided,
       }),
     },
   ),

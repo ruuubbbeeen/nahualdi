@@ -116,9 +116,9 @@ export function BattlePlay({ battle, paid, onClose }: { battle: BattleReport; pa
           )}
         </div>
       </div>
-      {battle.tip && <p className="rounded-2xl bg-bg px-3 py-2 text-justify text-sm">Consejo. {battle.tip}</p>}
+      {battle.tip && <p className="rounded-2xl bg-bg px-3 py-2 text-justify text-sm">Consejo financiero: {battle.tip}</p>}
       <button type="button" className="inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-4 font-semibold text-ink" onClick={onClose}>
-        Ya vi
+        Entendido
       </button>
     </div>
   );

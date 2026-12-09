@@ -9,6 +9,17 @@ import { type BattleReport } from "@/lib/kodi/rpg";
 import { readPendingCharges, readSessionDemo, useKodi, writePendingCharges, writeSessionDemo, type ReceiveInput } from "@/lib/kodi/store";
 
 type Tab = "cobrar" | "enviar" | "vaquita" | "reto" | "dudas";
+
+const TOUR: { tab: Tab; title: string; body: string; show: "form" | "qr" | "battle" | "receipt" | "look" }[] = [
+  { tab: "cobrar", show: "form", title: "Cobrar", body: "Este botón arma el QR. Vamos a hacerlo con $1.00 de prueba: nadie paga y de tu cuenta no sale nada." },
+  { tab: "cobrar", show: "qr", title: "La ventana del QR", body: "Así se lo enseñas a quien paga. Este es de prueba, no es un cobro de verdad. El de la llave se ve igual, pero sí entra al banco." },
+  { tab: "cobrar", show: "battle", title: "Cuando cae el pago", body: "Tu mascota combate sola. Si gana, deja monedas y un consejo financiero. El peso de prueba no se movió." },
+  { tab: "cobrar", show: "receipt", title: "Comprobantes", body: "El cobro queda en esta tarjeta: quién pagó y la referencia. Desde aquí lo imprimes o lo mandas por WhatsApp, con la imagen." },
+  { tab: "enviar", show: "look", title: "Enviar", body: "Este aviso tampoco saca dinero. Llenas monto, motivo, nombre y celular. Le llega el recado y ves si ya pagó." },
+  { tab: "vaquita", show: "look", title: "Vaquita", body: "Aquí juntas un gasto. Pones la meta y la parte de cada quien, pagas la tuya y les mandas la suya a los demás." },
+  { tab: "reto", show: "look", title: "Batalla", body: "Antes de cobrar eliges uno de estos tres ataques. Uno le gana a otro, como piedra, papel o tijera. El combate no toca tu dinero." },
+  { tab: "dudas", show: "look", title: "Si te atoras", body: "Las preguntas están aquí. El cobro de prueba se borra al terminar, para que tu caja quede limpia. Ya puedes usarla." },
+];
 type DataMode = "off" | "slow" | "save" | "full";
 
 const field = "mt-1 w-full rounded-xl border border-line bg-bg px-3 py-3 text-base";
@@ -44,6 +55,7 @@ export function KodiApp() {
   const vaquitas = useKodi((s) => s.vaquitas);
   const lastLine = useKodi((s) => s.lastLine);
   const lastBattle = useKodi((s) => s.lastBattle);
+  const guided = useKodi((s) => s.guided);
   const [tab, setTab] = useState<Tab>("cobrar");
   const [doubt, setDoubt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,10 +68,10 @@ export function KodiApp() {
   const [apiDraft, setApiDraft] = useState("");
   const [asDemo, setAsDemo] = useState(false);
   const [sessionLive, setSessionLive] = useState(false);
-  const [amountIn, setAmountIn] = useState("85");
+  const [amountIn, setAmountIn] = useState("85.00");
   const [conceptIn, setConceptIn] = useState("Tacos al pastor");
   const [whoIn, setWhoIn] = useState("Cliente del puesto");
-  const [amountOut, setAmountOut] = useState("120");
+  const [amountOut, setAmountOut] = useState("120.00");
   const [conceptOut, setConceptOut] = useState("Renta de la semana");
   const [whoOut, setWhoOut] = useState("Diego");
   const [phoneOut, setPhoneOut] = useState("5512345678");
@@ -77,12 +89,15 @@ export function KodiApp() {
   const [linkNote, setLinkNote] = useState<string | null>(null);
   const [waPhone, setWaPhone] = useState("");
   const [vaquitaTitle, setVaquitaTitle] = useState("Pastel de la oficina");
-  const [vaquitaGoal, setVaquitaGoal] = useState("600");
-  const [vaquitaShare, setVaquitaShare] = useState("200");
+  const [vaquitaGoal, setVaquitaGoal] = useState("600.00");
+  const [vaquitaShare, setVaquitaShare] = useState("200.00");
   const [inviteDraft, setInviteDraft] = useState<Record<string, { name: string; phone: string }>>({});
   const [calm, setCalm] = useState(false);
   const [grc, setGrc] = useState(false);
   const [resetAsk, setResetAsk] = useState(false);
+  const [moneyWarn, setMoneyWarn] = useState(false);
+  const [tourStep, setTourStep] = useState(0);
+  const practiceRef = useRef("");
   const [hookUrl, setHookUrl] = useState("");
   const [hookReady, setHookReady] = useState(false);
   const [hookLocked, setHookLocked] = useState(false);
@@ -146,6 +161,12 @@ export function KodiApp() {
       setHookLocked(row.locked);
     }).catch(() => {});
   }, [sessionLive, asDemo]);
+
+  const showTour = booted && created && (sessionLive || asDemo) && !guided;
+  useEffect(() => {
+    if (!showTour) return;
+    setTab(TOUR[tourStep]?.tab ?? "cobrar");
+  }, [showTour, tourStep]);
 
   useEffect(() => {
     const sync = () => {
@@ -371,6 +392,66 @@ export function KodiApp() {
     }
   }
 
+  function readMoney(raw: string): number | null {
+    const cents = pesosToCents(raw);
+    if (cents == null) {
+      setMoneyWarn(true);
+      return null;
+    }
+    return cents;
+  }
+
+  function endTour() {
+    if (practiceRef.current) useKodi.getState().dropPractice(practiceRef.current);
+    practiceRef.current = "";
+    setOpenQr(null);
+    setBattle(null);
+    setPickedId(null);
+    setAmountIn("85.00");
+    setConceptIn("Tacos al pastor");
+    setWhoIn("Cliente del puesto");
+    useKodi.getState().finishTour();
+    setTab("cobrar");
+    setTourStep(0);
+  }
+
+  function tourNext() {
+    const step = TOUR[tourStep];
+    if (!step) return;
+    if (step.show === "form") {
+      setAmountIn("1.00");
+      setConceptIn("Prueba del tutorial");
+      setWhoIn("Cliente de prueba");
+      setTourStep((n) => n + 1);
+      void openCharge({ amountCents: 100, concept: "Prueba del tutorial", counterparty: "Cliente de prueba", vaquitaId: null, forceDemo: true });
+      return;
+    }
+    if (step.show === "qr") {
+      const qr = openQr;
+      if (!qr) return;
+      setOpenQr(null);
+      practiceRef.current = qr.numRef;
+      land({ id: crypto.randomUUID(), amountCents: qr.amountCents, concept: qr.concept, counterparty: qr.counterparty, numRef: qr.numRef, source: "demo", qrId: qr.id, vaquitaId: null, direction: "in" });
+      setTourStep((n) => n + 1);
+      return;
+    }
+    if (step.show === "battle") {
+      setBattle(null);
+      setTourStep((n) => n + 1);
+      return;
+    }
+    if (tourStep >= TOUR.length - 1) {
+      endTour();
+      return;
+    }
+    setTourStep((n) => n + 1);
+  }
+
+  function withCents(raw: string): string {
+    const cents = pesosToCents(raw);
+    return cents == null ? raw : (cents / 100).toFixed(2);
+  }
+
   async function openCharge(input: { amountCents: number; concept: string; counterparty: string; vaquitaId: string | null; forceDemo: boolean }) {
     setBusy(true);
     setError(null);
@@ -555,7 +636,7 @@ export function KodiApp() {
   const picked = movements.find((m) => m.id === (pickedId ?? movements[0]?.id)) ?? null;
 
   return (
-    <main className="mx-auto grid max-w-6xl gap-4 px-4 py-4">
+    <main className={"mx-auto grid max-w-6xl gap-4 px-4 py-4" + (showTour ? " pb-44" : "")}>
       <link rel="preload" as="image" href={pet.photo} />
       {dataMode === "off" && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">No hay internet. El cobro no se da por hecho hasta que vuelva la red.</p>}
       {dataMode === "slow" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles lentos. Revisamos el pago cada 16 segundos.</p>}
@@ -587,7 +668,7 @@ export function KodiApp() {
           ["reto", "Batalla", Swords],
           ["dudas", "Dudas", MessageCircle],
         ] as const).map(([id, label, Icon]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} className={"min-h-11 rounded-full text-sm " + (tab === id ? "bg-gold text-ink" : "bg-surface")} onClick={() => setTab(id)}>
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={"min-h-11 rounded-full text-sm " + (tab === id ? "bg-gold text-ink" : "bg-surface") + (showTour && TOUR[tourStep]?.tab === id ? " ring-2 ring-offset-2 ring-offset-bg ring-gold" : "")} onClick={() => { if (!showTour) setTab(id); }}>
             <Icon size={16} className="mx-auto" />
             {label}
           </button>
@@ -596,34 +677,24 @@ export function KodiApp() {
       <section className={"grid gap-4" + (tab === "cobrar" || tab === "vaquita" ? " lg:grid-cols-2" : "")}>
         <div className="rounded-3xl border border-line bg-surface p-4">
           {tab === "cobrar" && (
-            <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const cents = pesosToCents(amountIn); if (cents == null) return setError("Escribe un monto, como 85."); void openCharge({ amountCents: cents, concept: conceptIn, counterparty: whoIn, vaquitaId: null, forceDemo: !sessionLive }); }}>
+            <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const cents = readMoney(amountIn); if (cents == null) return; void openCharge({ amountCents: cents, concept: conceptIn, counterparty: whoIn, vaquitaId: null, forceDemo: !sessionLive }); }}>
               <h2 className="font-display text-2xl">Cobrar</h2>
               <p className="text-justify text-sm text-muted">Escribe cuánto es y por qué. Enseñale el QR a quien paga y lo cubre desde su banco. Cuando caiga, tu mascota lo recibe, te deja el ticket y sale a combatir.</p>
-              <label className="text-sm">Monto<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={amountIn} onChange={(e) => setAmountIn(e.target.value)} /></span></label>
+              <label className="text-sm">Monto en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={amountIn} onChange={(e) => setAmountIn(e.target.value)} onBlur={() => setAmountIn(withCents(amountIn))} /></span></label>
               <label className="text-sm">Por qué<input className={field} value={conceptIn} onChange={(e) => setConceptIn(e.target.value)} /></label>
               <label className="text-sm">Quién paga<input className={field} value={whoIn} onChange={(e) => setWhoIn(e.target.value)} /></label>
               {error && <p className="text-sm text-gold">{error}</p>}
-              <button className={primary} disabled={busy}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Cobrar"}</button>
-              {openQr && (
-                <div className="grid gap-2">
-                  <img src={openQr.qrDataUrl} alt="QR de cobro" className="mx-auto w-[10rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />
-                  <p className="text-sm">Ref {openQr.numRef} · {money(openQr.amountCents)}</p>
-                  {openQr.mode === "demo" && (
-                    <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: openQr.counterparty, numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: openQr.vaquitaId, direction: "in" }); setOpenQr(null); }}>
-                      Probar sin banco
-                    </button>
-                  )}
-                </div>
-              )}
+              <button className={primary + (showTour && TOUR[tourStep]?.show === "form" ? " ring-2 ring-offset-2 ring-offset-surface ring-gold" : "")} disabled={busy || showTour}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Cobrar"}</button>
             </form>
           )}
           {tab === "enviar" && (
             <div className="grid gap-3">
             <form className="grid gap-3" onSubmit={(e) => {
               e.preventDefault();
-              const cents = pesosToCents(amountOut);
+              const cents = readMoney(amountOut);
               const phone = phoneOut.replace(/\D/g, "").slice(-10);
-              if (cents == null || phone.length !== 10) return setError("Revisa el monto y pon un celular de 10 dígitos.");
+              if (cents == null) return;
+              if (phone.length !== 10) return setError("Pon un celular de 10 dígitos.");
               const popup = window.open("", "nahualdi-wa");
               setBusy(true);
               setError(null);
@@ -665,7 +736,7 @@ export function KodiApp() {
             }}>
               <h2 className="font-display text-2xl">Enviar</h2>
               <p className="text-justify text-sm text-muted">Escribe cuánto te deben, a quién y su celular. Le llega un aviso para pagar desde su banco, y un QR por si prefiere escanear. De tu cuenta no sale nada. Aquí ves si ya pagó.</p>
-              <label className="text-sm">Monto<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={amountOut} onChange={(e) => setAmountOut(e.target.value)} /></span></label>
+              <label className="text-sm">Monto en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={amountOut} onChange={(e) => setAmountOut(e.target.value)} onBlur={() => setAmountOut(withCents(amountOut))} /></span></label>
               <label className="text-sm">Por qué<input className={field} value={conceptOut} onChange={(e) => setConceptOut(e.target.value)} /></label>
               <label className="text-sm">A quién<input className={field} value={whoOut} onChange={(e) => setWhoOut(e.target.value)} /></label>
               <label className="text-sm">Su celular<input className={field} inputMode="tel" value={phoneOut} onChange={(e) => setPhoneOut(e.target.value)} /></label>
@@ -708,12 +779,12 @@ export function KodiApp() {
           )}
           {tab === "vaquita" && (
             <div className="grid gap-4">
-              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const goal = pesosToCents(vaquitaGoal); const share = pesosToCents(vaquitaShare); if (goal == null || share == null || share > goal) return setError("La parte de cada quien no puede ser mayor que la meta."); setError(null); const id = useKodi.getState().createVaquita({ title: vaquitaTitle, goalCents: goal, shareCents: share }); setVaquitaFocus(id); }}>
+              <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const goal = readMoney(vaquitaGoal); const share = readMoney(vaquitaShare); if (goal == null || share == null) return; if (share > goal) return setError("La parte de cada quien no puede ser mayor que la meta."); setError(null); const id = useKodi.getState().createVaquita({ title: vaquitaTitle, goalCents: goal, shareCents: share }); if (id) setVaquitaFocus(id); }}>
                 <h2 className="font-display text-2xl">Vaquita</h2>
                 <p className="text-justify text-sm text-muted">Pon para qué es, la meta y la parte de cada quien. Tú pagas la tuya con el QR y a los demás les mandas la suya por WhatsApp. Aquí ves quién ya puso su parte.</p>
                 <label className="text-sm">Para qué<input className={field} value={vaquitaTitle} onChange={(e) => setVaquitaTitle(e.target.value)} /></label>
-                <label className="text-sm">Meta<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={vaquitaGoal} onChange={(e) => setVaquitaGoal(e.target.value)} /></span></label>
-                <label className="text-sm">Parte de cada quien<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" value={vaquitaShare} onChange={(e) => setVaquitaShare(e.target.value)} /></span></label>
+                <label className="text-sm">Meta en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={vaquitaGoal} onChange={(e) => setVaquitaGoal(e.target.value)} onBlur={() => setVaquitaGoal(withCents(vaquitaGoal))} /></span></label>
+                <label className="text-sm">Parte de cada quien, en pesos mexicanos<span className="relative mt-1 block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">$</span><input className={moneyField} inputMode="decimal" maxLength={12} value={vaquitaShare} onChange={(e) => setVaquitaShare(e.target.value)} onBlur={() => setVaquitaShare(withCents(vaquitaShare))} /></span></label>
                 {error && <p className="text-sm text-gold">{error}</p>}
                 <button className={primary}>Armar la vaquita</button>
               </form>
@@ -907,7 +978,45 @@ export function KodiApp() {
       </button>
       <button type="button" className={ghost} onClick={() => setGrc(true)}>Privacidad y cumplimiento</button>
       </div>
+      {showTour && TOUR[tourStep] && (
+        <div className="fixed inset-x-0 bottom-0 z-[70] p-3">
+          <div className="mx-auto grid max-w-lg gap-2 rounded-3xl border border-gold bg-surface p-4">
+            <p className="text-xs font-semibold tracking-widest text-gold">Paso {tourStep + 1} de {TOUR.length} · no se cobra</p>
+            <h2 className="font-display text-2xl">{TOUR[tourStep].title}</h2>
+            <p className="text-justify text-sm text-muted">{TOUR[tourStep].body}</p>
+            <button type="button" className={primary} disabled={TOUR[tourStep].show === "qr" && !openQr} onClick={tourNext}>
+              {TOUR[tourStep].show === "form" ? "Ver la ventana del QR" : TOUR[tourStep].show === "qr" ? "Ver cuando cae el pago" : TOUR[tourStep].show === "battle" ? "Ver el comprobante" : tourStep >= TOUR.length - 1 ? "Entendido" : "Siguiente"}
+            </button>
+            {tourStep < TOUR.length - 1 && <button type="button" className={ghost} onClick={endTour}>Saltar</button>}
+          </div>
+        </div>
+      )}
       {grc && <GrcNotice onClose={() => setGrc(false)} />}
+      {openQr && !openQr.vaquitaId && (
+        <div className={"fixed inset-0 z-50 grid bg-bg/80 p-4 " + (showTour && TOUR[tourStep]?.show === "qr" ? "items-start justify-center overflow-auto pt-4 pb-48" : "place-items-center")} role="dialog" aria-modal="true" aria-label="QR de cobro">
+          <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4 text-center">
+            <h2 className="font-display text-2xl">Ya está listo para cobrar</h2>
+            <p className="text-justify text-sm text-muted">{showTour && TOUR[tourStep]?.show === "qr" ? "Este QR es de prueba. Nadie lo paga y no sale dinero. Se ve igual que el de verdad, para que sepas cómo enseñarlo." : "Enséñaselo para que se pueda escanear desde su banco y pagar en pesos mexicanos. En cuanto caiga, tu mascota lo recibe y sale a celebrarlo contigo."}</p>
+            <img src={openQr.qrDataUrl} alt="QR de cobro" className="mx-auto w-[12rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />
+            <p className="text-sm">Ref {openQr.numRef} · {money(openQr.amountCents)}</p>
+            {!(showTour && TOUR[tourStep]?.show === "qr") && openQr.mode === "demo" && (
+              <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: openQr.counterparty, numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: openQr.vaquitaId, direction: "in" }); setOpenQr(null); }}>
+                Probar sin banco
+              </button>
+            )}
+            {!(showTour && TOUR[tourStep]?.show === "qr") && <button type="button" className={primary} onClick={() => setOpenQr(null)}>Cerrar</button>}
+          </div>
+        </div>
+      )}
+      {moneyWarn && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Monto">
+          <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4">
+            <h2 className="font-display text-2xl">Ese monto no alcanza</h2>
+            <p className="text-sm text-muted">Todo es en pesos mexicanos. Tiene que ser de $1.00 para arriba, y no más de $100,000.00. Si pones cero, un número negativo o algo que no es un monto, lo dejamos pasar: aquí no se cobra así.</p>
+            <button type="button" className={primary} onClick={() => setMoneyWarn(false)}>Entendido</button>
+          </div>
+        </div>
+      )}
       {resetAsk && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Volver al inicio">
           <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4">
@@ -938,16 +1047,16 @@ export function KodiApp() {
               setWaPhone("");
               setApiDraft("");
               setDraftId("kodi");
-              setAmountIn("85");
+              setAmountIn("85.00");
               setConceptIn("Tacos al pastor");
               setWhoIn("Cliente del puesto");
-              setAmountOut("120");
+              setAmountOut("120.00");
               setConceptOut("Renta de la semana");
               setWhoOut("Diego");
               setPhoneOut("5512345678");
               setVaquitaTitle("Pastel de la oficina");
-              setVaquitaGoal("600");
-              setVaquitaShare("200");
+              setVaquitaGoal("600.00");
+              setVaquitaShare("200.00");
               setTab("cobrar");
               setBusy(false);
               setGrc(false);
@@ -969,7 +1078,7 @@ export function KodiApp() {
         how: sourceLabel(picked.source),
       }) }} />}
       {battle && receipt && (
-        <div className="fixed inset-0 z-40 grid place-items-center bg-bg/80 p-4" role="dialog" aria-modal="true" aria-label="Resultado del combate">
+        <div className={"fixed inset-0 z-40 grid bg-bg/80 p-4 " + (showTour && TOUR[tourStep]?.show === "battle" ? "items-start justify-center overflow-auto pt-4 pb-48" : "place-items-center")} role="dialog" aria-modal="true" aria-label="Resultado del combate">
           <div className="w-full max-w-[28rem] rounded-3xl border border-line bg-surface p-4">
             <BattlePlay battle={battle} paid={{ title: receipt.source === "pey" ? "Ya cayó el pago" : receipt.source === "aviso" ? "Avisó que ya pagó" : "De prueba. Nadie pagó", amount: money(receipt.amountCents), detail: `${receipt.concept} · ref ${receipt.numRef}` }} onClose={() => setBattle(null)} />
           </div>

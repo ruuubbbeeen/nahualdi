@@ -41,7 +41,7 @@ export type ChatMsg = { id: string; role: "kodi" | "user"; text: string };
 
 export const INTRO_LINE = "Elige a tu compañero. Cada cobro lo recibe él, y te dice qué pasó.";
 
-const moneyFmt = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+const moneyFmt = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const whenFmt = new Intl.DateTimeFormat("es-MX", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 const STAGES = [
@@ -57,11 +57,13 @@ export function money(cents: number): string {
 }
 
 export function pesosToCents(raw: string): number | null {
-  const text = String(raw).trim();
-  if (!text || text.includes("-")) return null;
-  const n = Number(text.replace(",", ".").replace(/[^\d.]/g, ""));
-  if (!Number.isFinite(n) || n <= 0 || n > 100_000) return null;
-  return Math.round(n * 100);
+  const text = String(raw ?? "").trim().slice(0, 12);
+  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(text)) return null;
+  const n = Number(text.replace(",", "."));
+  if (!Number.isFinite(n) || n < 1 || n > 100_000) return null;
+  const cents = Math.round(n * 100);
+  if (!Number.isInteger(cents) || cents < 100 || cents > 10_000_000) return null;
+  return cents;
 }
 
 export function makeRef(): string {
@@ -167,5 +169,6 @@ export function inviteSettled(invite: { numRef: string; name: string }, contribu
 }
 
 export function xpFor(cents: number): number {
+  if (!Number.isFinite(cents) || cents < 100) return 0;
   return Math.max(8, Math.min(40, Math.round(Math.sqrt(cents / 100) * 4)));
 }

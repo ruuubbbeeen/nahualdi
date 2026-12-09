@@ -173,7 +173,7 @@ export const createCodiQr = createServerFn({ method: "POST" })
     const amountCents = data?.amountCents;
     const numRef = String(data?.numRef ?? "");
     const nonce = validNonce(data?.nonce);
-    if (!Number.isInteger(amountCents) || amountCents < 1 || amountCents > 10_000_000 || !/^\d{1,7}$/.test(numRef) || !nonce) {
+    if (!Number.isInteger(amountCents) || amountCents < 100 || amountCents > 10_000_000 || !/^\d{1,7}$/.test(numRef) || !nonce) {
       return { ok: false, error: "Revisa el monto y el concepto." };
     }
     if (!(await allowDurable(clientBucket("qr"), 30, 10 * 60_000))) return { ok: false, error: "Demasiados cobros. Espera un momento." };
@@ -220,7 +220,7 @@ export const sendCodiPush = createServerFn({ method: "POST" })
     const phone = String(data?.phone ?? "").replace(/\D/g, "").slice(-10);
     const numRef = String(data?.numRef ?? "").replace(/\D/g, "");
     const nonce = validNonce(data?.nonce);
-    if (!Number.isInteger(amountCents) || amountCents < 1 || amountCents > 10_000_000 || !/^\d{10}$/.test(phone) || !/^\d{1,7}$/.test(numRef) || !nonce) {
+    if (!Number.isInteger(amountCents) || amountCents < 100 || amountCents > 10_000_000 || !/^\d{10}$/.test(phone) || !/^\d{1,7}$/.test(numRef) || !nonce) {
       return { ok: false, error: "Revisa el monto y el celular." };
     }
     if (!(await allowDurable(clientBucket("aviso"), 20, 10 * 60_000))) return { ok: false, error: "Demasiados avisos. Espera un momento." };
