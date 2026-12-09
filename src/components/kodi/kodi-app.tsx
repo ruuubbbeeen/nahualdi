@@ -11,13 +11,13 @@ import { readPendingCharges, readSessionDemo, useKodi, writePendingCharges, writ
 type Tab = "cobrar" | "enviar" | "vaquita" | "reto" | "dudas";
 
 const TOUR: { tab: Tab; title: string; body: string; show: "form" | "qr" | "battle" | "receipt" | "look" }[] = [
-  { tab: "cobrar", show: "form", title: "Así cobras", body: "Con este botón sale el QR. Lo probamos con $1.00. Nadie paga y de tu cuenta no sale nada." },
-  { tab: "cobrar", show: "qr", title: "Tu QR para cobrar", body: "Esta ventana es la que ve quien paga. Es una transacción del tutorial. Con tu llave se ve igual y el dinero sí llega a tu banco." },
-  { tab: "cobrar", show: "battle", title: "Tu mascota lo recibe y tiene una batalla", body: "Cuando cae el pago, tu mascota tiene una batalla contra un enemigo. Si gana, te deja monedas para sorteos por usar la app y un consejo financiero para cuidarte." },
-  { tab: "cobrar", show: "receipt", title: "Tu comprobante", body: "El cobro se queda en esta tarjeta. Ves quién pagó y la referencia. Lo puedes imprimir o mandar por WhatsApp." },
-  { tab: "enviar", show: "look", title: "Envía un cobro", body: "Pones cuánto, por qué y su celular. Le llega el aviso del cobro y aquí ves si ya pagó." },
-  { tab: "vaquita", show: "look", title: "La vaquita", body: "Para un gasto entre varios. Pones la meta y la parte de cada quien. Tú pagas la tuya y les mandas la suya." },
-  { tab: "reto", show: "look", title: "La batalla", body: "Cuando cobras, usa uno de los ataques disponibles. Sirve como piedra, papel o tijera. Si ganas, obtienes monedas que puedes utilizar en nuestros sorteos para ganar premios." },
+  { tab: "cobrar", show: "form", title: "Así cobras", body: "Toca este botón para generar el código QR. Haremos una simulación de $1.00: nadie realiza un pago real ni se mueve dinero de tu cuenta." },
+  { tab: "cobrar", show: "qr", title: "Tu QR para cobrar", body: "Esta es la pantalla que verá tu cliente al pagar. Ahora mismo es una simulación de muestra; al conectar tu llave de Pey, se verá exactamente igual y el dinero caerá directo en tu cuenta bancaria." },
+  { tab: "cobrar", show: "battle", title: "Tu mascota recibe el pago y combate", body: "En cuanto entra el dinero, tu ajolote enfrenta a un rival para celebrar la venta. Si gana, te recompensa con monedas para próximos sorteos y un consejo financiero práctico para cuidar mejor tus ingresos." },
+  { tab: "cobrar", show: "receipt", title: "Tu comprobante", body: "Cada cobro queda guardado en esta tarjeta con el nombre de quien pagó y su número de referencia. Desde aquí puedes imprimir el ticket o compartirlo por WhatsApp al instante." },
+  { tab: "enviar", show: "look", title: "Envía un cobro", body: "Ingresa el monto, el concepto y su número de celular. Le llegará un aviso directo para pagar y aquí mismo podrás confirmar cuando ya haya pagado." },
+  { tab: "vaquita", show: "look", title: "La vaquita", body: "Ideal para dividir un gasto entre amigos. Define la meta total y cuánto aporta cada persona; cubre tu parte con el QR y envía su enlace de pago a los demás." },
+  { tab: "reto", show: "look", title: "La batalla", body: "Al recibir un cobro, elige uno de tus tres movimientos elementales que funcionan como piedra, papel o tijera. Si ganas el combate, obtienes monedas que podrás canjear en nuestros sorteos para ganar premios." },
   { tab: "dudas", show: "look", title: "¿Te quedó una duda?", body: "Las respuestas están aquí. El cobro de prueba se borra al terminar. Ya puedes usarla." },
 ];
 type DataMode = "off" | "slow" | "save" | "full";
@@ -1220,7 +1220,7 @@ export function KodiApp() {
       {showTour && TOUR[tourStep] && (
         <div className="fixed inset-x-0 bottom-0 z-[70] p-3">
           <div className="mx-auto grid max-w-lg gap-2 rounded-3xl border border-gold bg-surface p-4">
-            <p className="text-xs font-semibold tracking-widest text-gold">Paso {tourStep + 1} de {TOUR.length} · esto no cobra</p>
+            <p className="text-xs font-semibold tracking-widest text-gold">Paso {tourStep + 1} de {TOUR.length} · Modo prueba (sin costo)</p>
             <h2 className="font-display text-2xl">{TOUR[tourStep].title}</h2>
             <p className="text-justify text-sm text-muted">{TOUR[tourStep].body}</p>
             <button type="button" className={primary} disabled={TOUR[tourStep].show === "qr" && !openQr} onClick={tourNext}>
