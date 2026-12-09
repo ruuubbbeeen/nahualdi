@@ -96,7 +96,7 @@ export function RpgPanel() {
   );
 }
 
-export function BattlePlay({ battle, paid, onClose }: { battle: BattleReport; paid: { title: string; amount: string; detail: string } | null; onClose: () => void }) {
+export function BattlePlay({ battle, paid, onClose, hideClose }: { battle: BattleReport; paid: { title: string; amount: string; detail: string } | null; onClose: () => void; hideClose?: boolean }) {
   const won = battle.over === "win";
   return (
     <div className="grid gap-3">
@@ -117,9 +117,11 @@ export function BattlePlay({ battle, paid, onClose }: { battle: BattleReport; pa
         </div>
       </div>
       {battle.tip && <p className="rounded-2xl bg-bg px-3 py-2 text-justify text-sm">Consejo financiero: {battle.tip}</p>}
-      <button type="button" className="inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-4 font-semibold text-ink" onClick={onClose}>
-        Entendido
-      </button>
+      {!hideClose && (
+        <button type="button" className="inline-flex min-h-11 items-center justify-center rounded-full bg-gold px-4 font-semibold text-ink" onClick={onClose}>
+          Entendido
+        </button>
+      )}
     </div>
   );
 }

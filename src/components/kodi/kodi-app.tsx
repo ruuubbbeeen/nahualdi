@@ -1108,7 +1108,7 @@ export function KodiApp() {
       {battle && receipt && (
         <div className={"fixed inset-0 z-40 grid bg-bg/80 p-4 " + (showTour && TOUR[tourStep]?.show === "battle" ? "items-start justify-center overflow-auto pt-4 pb-48" : "place-items-center")} role="dialog" aria-modal="true" aria-label="Resultado del combate">
           <div className="w-full max-w-[28rem] rounded-3xl border border-line bg-surface p-4">
-            <BattlePlay battle={battle} paid={{ title: receipt.source === "pey" ? "Ya cayó el pago" : receipt.source === "aviso" ? "Avisó que ya pagó" : "De prueba. Nadie pagó", amount: money(receipt.amountCents), detail: `${receipt.concept} · ref ${receipt.numRef}` }} onClose={() => setBattle(null)} />
+            <BattlePlay battle={battle} paid={{ title: receipt.source === "pey" ? "Ya cayó el pago" : receipt.source === "aviso" ? "Avisó que ya pagó" : "De prueba. Nadie pagó", amount: money(receipt.amountCents), detail: `${receipt.concept} · ref ${receipt.numRef}` }} onClose={() => setBattle(null)} hideClose={showTour && TOUR[tourStep]?.show === "battle"} />
           </div>
         </div>
       )}
