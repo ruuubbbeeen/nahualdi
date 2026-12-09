@@ -36,6 +36,12 @@ export async function recordCharge(input: { id: string; merchantHash: string; ki
   await sql`insert into kodi_charge (id, merchant_hash, kind, num_ref, amount_cents, concept, created_ms, until_ms)
     values (${input.id}, ${input.merchantHash}, ${input.kind}, ${input.numRef}, ${input.amountCents}, ${input.concept.slice(0, 40)}, ${now}, ${until})
     on conflict (id) do nothing`;
+  const saved = await sql<{ amount_cents: number; merchant_hash: string }>`
+    select amount_cents, merchant_hash from kodi_charge where id = ${input.id} and until_ms > ${now}`;
+  const row = saved[0];
+  if (!row || row.merchant_hash !== input.merchantHash || !amountMatches(Number(row.amount_cents), input.amountCents)) {
+    throw new Error("charge_not_stored");
+  }
 }
 
 export async function findCharge(qrId: string, numRef: string, amountCents: number | null): Promise<ChargeRow | null> {

@@ -105,7 +105,25 @@ export function KodiApp() {
   const vaquitaOpen = useRef(false);
   const heldBattle = useRef<BattleReport | null>(null);
   const liveQueue = useRef<{ qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null; until: number }[]>([]);
+  const busyRef = useRef(false);
+  const openQrRef = useRef(openQr);
+  const openEnvioQrRef = useRef(openEnvioQr);
+  openQrRef.current = openQr;
+  openEnvioQrRef.current = openEnvioQr;
   vaquitaOpen.current = vaquitaFocus != null;
+
+  function hidePaidQr(item: { qrId: string; numRef: string }) {
+    const shown = openQrRef.current;
+    if (shown && (shown.numRef === item.numRef || shown.id === item.qrId)) setOpenQr(null);
+    if (openEnvioQrRef.current === item.numRef) setOpenEnvioQr(null);
+    setEnvioQr((prev) => {
+      if (!prev[item.numRef]) return prev;
+      const next = { ...prev };
+      delete next[item.numRef];
+      return next;
+    });
+    setSent((prev) => (prev?.numRef === item.numRef ? null : prev));
+  }
 
   function armWatch(next: { qrId: string; numRef: string; amountCents: number; concept: string; counterparty: string; vaquitaId: string | null }) {
     const row = { ...next, until: Date.now() + 15 * 60 * 1000 };
@@ -322,7 +340,7 @@ export function KodiApp() {
             let landed = false;
             for (const event of res.events) {
               if (!Number.isInteger(event.amountCents) || Math.abs(event.amountCents - item.amountCents) > 1) continue;
-              land({
+              if (!land({
                 id: event.transactionId,
                 amountCents: event.amountCents,
                 concept: item.concept,
@@ -332,25 +350,26 @@ export function KodiApp() {
                 qrId: item.qrId,
                 vaquitaId: item.vaquitaId,
                 direction: "in",
-              });
+              })) continue;
               landed = true;
+              hidePaidQr(item);
             }
             if (!landed) {
               if (late) {
                 dropWatch(item.numRef);
-                if (openQr?.numRef === item.numRef) setOpenQr(null);
+                hidePaidQr(item);
                 expired = true;
               } else waiting = true;
               continue;
             }
             paidOne = true;
             dropWatch(item.numRef);
-            if (openQr?.numRef === item.numRef) setOpenQr(null);
+            hidePaidQr(item);
             continue;
           }
           if (late && res.status === "pending") {
             dropWatch(item.numRef);
-            if (openQr?.numRef === item.numRef) setOpenQr(null);
+            hidePaidQr(item);
             expired = true;
             continue;
           }
@@ -393,15 +412,16 @@ export function KodiApp() {
     };
   }, [watch, sessionLive, onlinePulse]);
 
-  function land(input: ReceiveInput) {
+  function land(input: ReceiveInput): boolean {
     const result = useKodi.getState().receive(input);
-    if (!result.added) return;
+    if (!result.added) return false;
     setReceipt({ direction: input.direction, amountCents: input.amountCents, concept: input.concept, counterparty: input.counterparty, source: input.source, numRef: input.numRef });
     setPickedId(input.id);
     if (result.battle) {
       if (input.vaquitaId && vaquitaOpen.current) heldBattle.current = result.battle;
       else setBattle(result.battle);
     }
+    return true;
   }
 
   function closeVaquita() {
@@ -436,6 +456,7 @@ export function KodiApp() {
   }
 
   function tourNext() {
+    if (busyRef.current) return;
     const step = TOUR[tourStep];
     if (!step) return;
     if (step.show === "form") {
@@ -473,6 +494,8 @@ export function KodiApp() {
   }
 
   async function openCharge(input: { amountCents: number; concept: string; counterparty: string; vaquitaId: string | null; forceDemo: boolean }) {
+    if (busyRef.current) return null;
+    busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -492,6 +515,7 @@ export function KodiApp() {
       setError("Se cortó la red. Inténtalo otra vez.");
       return null;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
@@ -567,8 +591,16 @@ export function KodiApp() {
     });
     const page = window.open("", "nahualdi-print", "popup,width=420,height=720");
     if (page) {
-      page.document.write(`<!DOCTYPE html><html><head><title>Ticket Nahualdini</title><style>${TICKET_CSS}</style></head><body>${html}<script>addEventListener("load",()=>{print()})<\/script></body></html>`);
+      page.document.write(`<!DOCTYPE html><html><head><title>Ticket Nahualdini</title><style>${TICKET_CSS}</style></head><body>${html}</body></html>`);
       page.document.close();
+      window.setTimeout(() => {
+        try {
+          page.focus();
+          page.print();
+        } catch {
+          /* esta ventana no deja imprimir */
+        }
+      }, 80);
       return;
     }
     const ticket = document.getElementById("nahualdi-ticket");
@@ -716,6 +748,7 @@ export function KodiApp() {
             <div className="grid gap-3">
             <form className="grid gap-3" onSubmit={(e) => {
               e.preventDefault();
+              if (busyRef.current) return;
               const cents = readMoney(amountOut);
               const concept = fieldText(conceptOut);
               const who = fieldText(whoOut);
@@ -725,6 +758,7 @@ export function KodiApp() {
               if (!who) return setError("Escribe a quién se lo mandas.");
               if (!phone) return setError("El celular necesita 10 dígitos, sin ceros de más.");
               const popup = window.open("", "nahualdi-wa");
+              busyRef.current = true;
               setBusy(true);
               setError(null);
               void (async () => {
@@ -759,6 +793,7 @@ export function KodiApp() {
                   popup?.close();
                   setError("Se cortó la red. Inténtalo otra vez.");
                 } finally {
+                  busyRef.current = false;
                   setBusy(false);
                 }
               })();
@@ -797,7 +832,14 @@ export function KodiApp() {
                   </div>
                   {!paid && <button type="button" className={ghost} onClick={() => {
                     if (!useKodi.getState().removeEnvio(row.id)) return;
-                    if (watch?.numRef === row.numRef) dropWatch(row.numRef);
+                    dropWatch(row.numRef);
+                    setEnvioQr((prev) => {
+                      if (!prev[row.numRef]) return prev;
+                      const next = { ...prev };
+                      delete next[row.numRef];
+                      return next;
+                    });
+                    if (openQrRef.current?.numRef === row.numRef) setOpenQr(null);
                     if (sent?.numRef === row.numRef) setSent(null);
                     if (openEnvioQr === row.numRef) setOpenEnvioQr(null);
                   }}>Quitar</button>}
@@ -877,13 +919,16 @@ export function KodiApp() {
                         {v.invites.length === 0 && <p className="text-justify text-sm text-muted">Cuando le mandes su parte a alguien, su nombre aparece aquí y ves si ya pagó.</p>}
                         <input className={field} placeholder="Nombre" maxLength={40} value={draft.name} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, name: e.target.value } })} />
                         <input className={field} placeholder="Celular" inputMode="tel" maxLength={16} value={draft.phone} onChange={(e) => setInviteDraft({ ...inviteDraft, [v.id]: { ...draft, phone: e.target.value } })} />
-                        <button type="button" className={ghost} onClick={() => {
+                        <button type="button" className={ghost} disabled={busy} onClick={() => {
+                          if (busyRef.current) return;
                           const phone = fieldPhone(draft.phone);
                           const who = fieldText(draft.name);
                           if (!who) return setError("Escribe el nombre de quien va a poner su parte.");
                           if (!phone) return setError("El celular necesita 10 dígitos, sin ceros de más.");
                           const concept = `Vaquita: ${v.title}`;
                           setError(null);
+                          busyRef.current = true;
+                          setBusy(true);
                           if (!sessionLive) {
                             const ref = makeRef();
                             void signDemoCharge({ data: { amountCents: v.shareCents, concept, who, ref, vaquita: v.id, exp: 0 } }).then((signed) => {
@@ -892,7 +937,7 @@ export function KodiApp() {
                               setInviteDraft({ ...inviteDraft, [v.id]: { name: "", phone: "" } });
                               const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&caja=${encodeURIComponent(signed.caja)}&sig=${encodeURIComponent(signed.sig)}`;
                               window.open(waLink(phone, vaquitaNote({ who, amount: money(v.shareCents), title: v.title, link, demo: true })), "_blank", "noopener,noreferrer");
-                            });
+                            }).finally(() => { busyRef.current = false; setBusy(false); });
                             return;
                           }
                           const popup = window.open("", "nahualdi-wa");
@@ -910,7 +955,7 @@ export function KodiApp() {
                             await openWhatsApp(popup, phone, warm, qr.qrDataUrl, numRef, concept, money(v.shareCents), who, false);
                             const push = await sendCodiPush({ data: { amountCents: v.shareCents, concept, numRef, phone, forceDemo: false, nonce: crypto.randomUUID() } });
                             if (!push.ok) setError(push.error);
-                          })();
+                          })().finally(() => { busyRef.current = false; setBusy(false); });
                         }}>Mandar el cobro por WhatsApp</button>
                         {error && <p className="text-sm text-gold">{error}</p>}
                       </div>

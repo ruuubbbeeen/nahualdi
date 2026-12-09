@@ -33,36 +33,12 @@ function validNonce(value: unknown): string | null {
   return typeof value === "string" && /^[\w-]{16,80}$/.test(value.trim()) ? value.trim() : null;
 }
 
-const expectedCache = new Map<string, { cents: number | null; at: number }>();
-
-function rememberExpected(key: string, cents: number | null, now: number) {
-  if (expectedCache.size >= 200) {
-    for (const [name, row] of expectedCache) if (now - row.at >= 15_000) expectedCache.delete(name);
-    while (expectedCache.size >= 200) {
-      const oldest = expectedCache.keys().next().value;
-      if (!oldest) break;
-      expectedCache.delete(oldest);
-    }
-  }
-  expectedCache.set(key, { cents, at: now });
-}
-
 async function expectedAmount(merchant: string, qrId: string, numRef: string): Promise<number | null> {
-  const key = `${merchant}:${qrId}:${numRef}`;
-  const now = Date.now();
-  const hit = expectedCache.get(key);
-  if (hit?.cents != null && now - hit.at < 20 * 60_000) return hit.cents;
   try {
-    const cents = (await ownedCharge(merchant, qrId, numRef))?.amountCents ?? null;
-    if (cents != null) rememberExpected(key, cents, now);
-    return cents ?? hit?.cents ?? null;
+    return (await ownedCharge(merchant, qrId, numRef))?.amountCents ?? null;
   } catch {
-    return hit?.cents ?? null;
+    return null;
   }
-}
-
-function pinExpected(merchant: string, qrId: string, numRef: string, cents: number) {
-  rememberExpected(`${merchant}:${qrId}:${numRef}`, cents, Date.now());
 }
 
 function sameAmount(paid: number, expected: number): boolean {
@@ -89,11 +65,13 @@ async function drawQr(text: string): Promise<string> {
 }
 
 async function keepCharge(input: { id: string; key: string; kind: "qr" | "push"; numRef: string; amountCents: number; concept: string }) {
-  try {
-    await recordCharge({ ...input, merchantHash: merchantHash(input.key) });
-  } catch {
-    /* el cobro ya salió; el aviso de Pey sigue siendo la fuente */
-  }
+  await recordCharge({ ...input, merchantHash: merchantHash(input.key) });
+}
+
+function settled(status: string, datePaid: unknown): boolean {
+  const name = status.toUpperCase();
+  if (name === "PAID" || name === "COMPLETED" || name === "LIQUIDATED") return true;
+  return typeof datePaid === "number" && Number.isFinite(datePaid) && datePaid > 0;
 }
 
 export const savePeyKey = createServerFn({ method: "POST" })
@@ -227,9 +205,13 @@ export const createCodiQr = createServerFn({ method: "POST" })
         return { ok: false, error: message || "Pey no armó el QR. Revisa la llave y que tu cuenta CoDi esté activa." };
       }
       const id = body.id.slice(0, 80);
-      pinExpected(merchantHash(key), id, numRef, amountCents);
-      await keepCharge({ id, key, kind: "qr", numRef, amountCents, concept });
-      return { ok: true, mode: "live", id, qrDataUrl: await drawQr(qrString), numRef, concept, amountCents };
+      const qrDataUrl = await drawQr(qrString);
+      try {
+        await keepCharge({ id, key, kind: "qr", numRef, amountCents, concept });
+      } catch {
+        return { ok: false, error: "No se pudo registrar el cobro en el servidor. Intenta de nuevo." };
+      }
+      return { ok: true, mode: "live", id, qrDataUrl, numRef, concept, amountCents };
     } catch {
       return { ok: false, error: "Se cortó la red al armar el QR. Inténtalo otra vez." };
     }
@@ -273,8 +255,11 @@ export const sendCodiPush = createServerFn({ method: "POST" })
         return { ok: false, error: message || "Pey no mandó el aviso. Revisa el celular y que tu cuenta CoDi esté activa." };
       }
       const id = body.transactionId.slice(0, 80);
-      pinExpected(merchantHash(key), id, numRef, amountCents);
-      await keepCharge({ id, key, kind: "push", numRef, amountCents, concept });
+      try {
+        await keepCharge({ id, key, kind: "push", numRef, amountCents, concept });
+      } catch {
+        return { ok: false, error: "No se pudo registrar el cobro en el servidor. Intenta de nuevo." };
+      }
       return { ok: true, mode: "live", id, codiId: body.codiId ?? null, phone, numRef, concept, amountCents };
     } catch {
       return { ok: false, error: "Se cortó la red al enviar. Inténtalo otra vez." };
@@ -310,11 +295,10 @@ export const syncCodiCharge = createServerFn({ method: "POST" })
       const events: PollResult["events"] = [];
       for (const row of list) {
         const status = String(row.status ?? "").toUpperCase();
-        if (status !== "PAID" && status !== "COMPLETED" && typeof row.datePaid !== "number") continue;
+        if (!settled(status, row.datePaid)) continue;
         const reported = Math.round(Number(row.amount ?? 0) * 100) || 0;
         if (reported <= 0 || !amountMatches(reported, expected)) continue;
-        const amountCents = reported > 0 ? reported : expected;
-        const event = { transactionId: String(row.id ?? qrId).slice(0, 80), qrId, amountCents, numRef };
+        const event = { transactionId: String(row.id ?? qrId).slice(0, 80), qrId, amountCents: reported, numRef };
         events.push(event);
         try {
           await rememberPayment({ ...event, merchantHash: merchant });
@@ -331,7 +315,7 @@ export const syncCodiCharge = createServerFn({ method: "POST" })
           if (!one.ok) continue;
           const row = (await one.json()) as { id?: string; status?: string; amount?: number | string; datePaid?: number };
           const status = String(row.status ?? "").toUpperCase();
-          if (status !== "PAID" && typeof row.datePaid !== "number") continue;
+          if (!settled(status, row.datePaid)) continue;
           const reported = Math.round(Number(row.amount ?? 0) * 100) || 0;
           if (reported <= 0 || !amountMatches(reported, expected)) continue;
           const event = { transactionId: String(row.id ?? pushId).slice(0, 80), qrId, amountCents: reported, numRef };

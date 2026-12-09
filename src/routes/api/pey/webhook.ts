@@ -45,16 +45,18 @@ async function handlePost({ request }: { request: Request }): Promise<Response> 
     await releaseNonce(hookId);
     return json({ ok: false, error: "json inválido" }, 400);
   }
-  const type = typeof body.type === "string" ? body.type : "";
+  const nested = body.data;
+  const payload = nested && typeof nested === "object" && !Array.isArray(nested) ? { ...body, ...(nested as Record<string, unknown>) } : body;
+  const type = typeof payload.type === "string" ? payload.type : "";
   const allowed = type === "codi.qr.payment_received" || type === "codi.pn.payment_received" || type === "payment_link.status_updated";
-  if (!allowed || (type === "payment_link.status_updated" && body.status !== "paid")) return json({ ok: true, ignored: true });
-  const transactionId = typeof body.transactionId === "string" ? body.transactionId.slice(0, 80) : "";
-  const amount = typeof body.amount === "number" ? body.amount : Number(body.amount);
+  if (!allowed || (type === "payment_link.status_updated" && payload.status !== "paid")) return json({ ok: true, ignored: true });
+  const transactionId = typeof payload.transactionId === "string" ? payload.transactionId.slice(0, 80) : "";
+  const amount = typeof payload.amount === "number" ? payload.amount : Number(payload.amount);
   const amountCents = Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : null;
   if (!transactionId || amountCents == null) return json({ ok: true, ignored: true });
-  const qrRaw = body.codiQrId ?? body.qrId ?? "";
+  const qrRaw = payload.codiQrId ?? payload.qrId ?? "";
   const qrId = typeof qrRaw === "string" && qrRaw ? qrRaw.slice(0, 80) : transactionId;
-  const numRef = String(body.numRef ?? "").replace(/\D/g, "").slice(0, 12);
+  const numRef = String(payload.numRef ?? "").replace(/\D/g, "").slice(0, 12);
   let charge: Awaited<ReturnType<typeof findCharge>> = null;
   try {
     charge = await findCharge(qrId, numRef, amountCents);

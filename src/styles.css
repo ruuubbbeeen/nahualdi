@@ -75,10 +75,11 @@
 .ticket-sheet .team { margin: .45rem 0 0; letter-spacing: .18em; font-size: 10px; }
 
 @media print {
-  body * { display: none !important; }
-  .nahualdi-ticket, .nahualdi-ticket .sheet { display: block !important; visibility: visible !important; }
-  .nahualdi-ticket { position: absolute; left: 0; top: 0; width: 72mm; color: #111; background: #fff; }
-  .nahualdi-ticket .row { display: flex !important; }
+  body * { visibility: hidden !important; }
+  .nahualdi-ticket, .nahualdi-ticket * { visibility: visible !important; }
+  .nahualdi-ticket { display: block !important; position: absolute; left: 0; top: 0; width: 72mm; color: #111; background: #fff; }
+  .nahualdi-ticket .sheet, .nahualdi-ticket .sheet * { display: block !important; }
+  .nahualdi-ticket .sheet .row { display: flex !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
