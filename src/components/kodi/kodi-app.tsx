@@ -13,11 +13,11 @@ type Tab = "cobrar" | "enviar" | "vaquita" | "reto" | "dudas";
 const TOUR: { tab: Tab; title: string; body: string; show: "form" | "qr" | "battle" | "receipt" | "look" }[] = [
   { tab: "cobrar", show: "form", title: "Así cobras", body: "Toca este botón para generar el código QR. Haremos una simulación de $1.00: nadie realiza un pago real ni se mueve dinero de tu cuenta." },
   { tab: "cobrar", show: "qr", title: "Tu QR para cobrar", body: "Esta es la pantalla que verá tu cliente al pagar. Ahora mismo es una simulación de muestra; al conectar tu llave de Pey, se verá exactamente igual y el dinero caerá directo en tu cuenta bancaria." },
-  { tab: "cobrar", show: "battle", title: "Tu mascota recibe el pago y combate", body: "En cuanto entra el dinero, tu ajolote enfrenta a un rival para celebrar la venta. Si gana, te recompensa con monedas para próximos sorteos y un consejo financiero práctico para cuidar mejor tus ingresos." },
+  { tab: "cobrar", show: "battle", title: "Tu mascota recibe el pago y combate", body: "En cuanto entra el dinero, tu ajolote enfrenta a un rival para celebrar la venta. Si gana, te deja monedas para comprar skins futuras y un consejo para cuidar mejor tus ingresos." },
   { tab: "cobrar", show: "receipt", title: "Tu comprobante", body: "Cada cobro queda guardado en esta tarjeta con el nombre de quien pagó y su número de referencia. Desde aquí puedes imprimir el ticket o compartirlo por WhatsApp al instante." },
   { tab: "enviar", show: "look", title: "Envía un cobro", body: "Ingresa el monto, el concepto y su número de celular. Le llegará un aviso directo para pagar y aquí mismo podrás confirmar cuando ya haya pagado." },
   { tab: "vaquita", show: "look", title: "La vaquita", body: "Ideal para dividir un gasto entre amigos. Define la meta total y cuánto aporta cada persona; cubre tu parte con el QR y envía su enlace de pago a los demás." },
-  { tab: "reto", show: "look", title: "La batalla", body: "Al recibir un cobro, elige uno de tus tres movimientos elementales que funcionan como piedra, papel o tijera. Si ganas el combate, obtienes monedas que podrás canjear en nuestros sorteos para ganar premios." },
+  { tab: "reto", show: "look", title: "La batalla", body: "Al recibir un cobro, elige uno de tus tres movimientos elementales que funcionan como piedra, papel o tijera. Si ganas el combate, obtienes monedas para comprar skins futuras de tu mascota." },
   { tab: "dudas", show: "look", title: "¿Te quedó una duda?", body: "Las respuestas están aquí. El cobro de prueba se borra al terminar. Ya puedes usarla." },
 ];
 type DataMode = "off" | "slow" | "save" | "full";

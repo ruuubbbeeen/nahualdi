@@ -11,7 +11,7 @@ No hay usuario ni contraseña. En este repositorio no hay llaves de Pey ni secre
 - **Cobrar.** Escribes el monto, el concepto y quién paga. Sale el QR de CoDi. Cuando el banco liquida exactamente ese monto, el QR se cierra, queda el comprobante y tu mascota sale a combatir.
 - **Enviar.** Le avisas al celular de quien te debe y le dejas un QR por si prefiere escanear. De tu cuenta no sale nada. La tarjeta se queda en pendiente hasta que el pago cae.
 - **Vaquita.** Para un gasto entre varios. Cada quien tiene su parte, su QR y su aviso por WhatsApp. En la misma pantalla ves quién ya pagó.
-- **Batalla.** Tres movimientos, como piedra, papel o tijera. El rival elige el suyo. Si ganas, suelta de 1 a 3 monedas y un consejo para cuidar lo que cobraste. El juego no toca tu dinero. La barra te dice cuántos pesos faltan para el siguiente nivel.
+- **Batalla.** Tres movimientos, como piedra, papel o tijera. El rival elige el suyo. Si ganas, suelta de 1 a 3 monedas para comprar skins futuras de tu mascota, y un consejo para cuidar lo que cobraste. No hay sorteo ni premio en dinero. La barra te dice cuántos pesos faltan para el siguiente nivel.
 - **Comprobantes.** Ahí está la referencia. Puedes imprimir el ticket o mandarlo por WhatsApp. Si borras los pagos de esta pantalla, la app pide confirmación. Lo que ya se cobró sigue en Pey.
 - **Dudas.** Respuestas por tema y el correo del equipo.
 - **Tutorial.** La primera vez te enseña cobrar, el QR, el combate, el ticket, enviar, la vaquita y la batalla. Ese cobro es de prueba y se borra al terminar.

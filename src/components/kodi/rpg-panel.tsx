@@ -54,7 +54,7 @@ export function RpgPanel() {
             <p><span className="font-semibold text-fg">Elige tu movimiento: </span>Funciona como piedra, papel o tijera: cada ataque vence a otro. Debajo verás a cuál técnica del rival le gana la tuya.</p>
             <p><span className="font-semibold text-fg">Cobra con tranquilidad: </span>En cuanto se confirma tu pago, {pet.name} combate automáticamente. No tienes que tocar nada más.</p>
             <p><span className="font-semibold text-fg">Gana monedas y consejos: </span>Si gana, el rival suelta de 1 a 3 monedas y te comparte un tip para cuidar tus ingresos. Si pierde, no pasa nada: tu dinero sigue intacto.</p>
-            <p><span className="font-semibold text-fg">Crece con tus ventas: </span>Cada cobro llena su barra de experiencia para que deje el cascarón y evolucione. Más adelante podrás canjear tus monedas por boletos de rifa.</p>
+            <p><span className="font-semibold text-fg">Crece con tus ventas: </span>Cada cobro llena su barra para que deje el cascarón y evolucione. Las monedas que gana son para comprar skins futuras de tu mascota.</p>
           </div>
         </div>
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-bg p-2 text-center">
@@ -96,8 +96,8 @@ export function RpgPanel() {
         })}
         </div>
         <div className="rounded-2xl border border-line bg-bg px-3 py-3 text-sm">
-          <p className="font-semibold">Rifas</p>
-          <p className="mt-1 text-justify text-muted">Estas monedas son para después. Próximamente las cambias por boletos de rifa. El premio es para quien cobra con la app y deja crecer a su mascota.</p>
+          <p className="font-semibold">Tus monedas</p>
+          <p className="mt-1 text-justify text-muted">Son para comprar skins futuras de tu mascota. Todavía no hay tienda: se van guardando cada vez que ganas un combate. No se cambian por dinero.</p>
         </div>
       </div>
     </div>
