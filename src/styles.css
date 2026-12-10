@@ -202,7 +202,7 @@
   .ambient { display: none !important; }
 }
 
-.faq-water { --faq-accent: #22d3ee; }
+.qr-scan { image-rendering: pixelated; image-rendering: crisp-edges; }
 .faq-fire { --faq-accent: #e7b34a; }
 .faq-plant { --faq-accent: #34d399; }
 .faq-wrap { width: 100%; max-width: 620px; margin: 0 auto; }

@@ -880,15 +880,6 @@ export function KodiApp() {
               <label className="text-sm">Quién paga<input className={field} maxLength={40} value={whoIn} onChange={(e) => setWhoIn(e.target.value)} /></label>
               {error && <p className="text-sm text-gold">{error}</p>}
               <button className={primary + (showTour && TOUR[tourStep]?.show === "form" ? " ring-2 ring-offset-2 ring-offset-surface ring-gold" : "")} disabled={busy || showTour} aria-busy={busy}>{busy ? "Armando el QR…" : sessionLive ? "Sacar QR de CoDi" : "Cobrar"}</button>
-              {sessionLive && <button type="button" className={ghost} disabled={busy || showTour} onClick={() => {
-                const concept = fieldText(conceptIn) ?? "Prueba";
-                const who = fieldText(whoIn) ?? "Prueba";
-                setAmountIn("0.01");
-                if (!fieldText(conceptIn)) setConceptIn(concept);
-                if (!fieldText(whoIn)) setWhoIn(who);
-                setError(null);
-                void openCharge({ amountCents: 1, concept, counterparty: who, vaquitaId: null, forceDemo: false });
-              }}>Probar $0.01 MXN</button>}
               {sessionLive && pendingCards.some((row) => !movements.some((m) => m.direction === "in" && m.numRef === row.numRef)) && (
                 <ul className="grid gap-2 lg:hidden">
                   {pendingCards.filter((row) => !movements.some((m) => m.direction === "in" && m.numRef === row.numRef)).map((row) => (
@@ -904,7 +895,7 @@ export function KodiApp() {
                           if (openQrRef.current?.numRef === row.numRef) setOpenQr(null);
                         }}>Cancelar cobro</button>
                       </div>
-                      {row.qrDataUrl && shownQr === row.numRef && <img src={row.qrDataUrl} alt="QR del cobro pendiente" width={256} height={256} decoding="async" className="mx-auto mt-2 w-[16rem] rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a]" />}
+                      {row.qrDataUrl && shownQr === row.numRef && <img src={row.qrDataUrl} alt="QR del cobro pendiente" width={256} height={256} decoding="async" className="qr-scan mx-auto mt-2 w-[14rem] rounded-xl bg-white p-2" />}
                     </li>
                   ))}
                 </ul>
@@ -987,7 +978,7 @@ export function KodiApp() {
                     {!paid && shot && (
                       <>
                         <button type="button" className={ghost} onClick={() => setOpenEnvioQr((current) => (current === row.numRef ? null : row.numRef))}>{openEnvioQr === row.numRef ? "Ocultar QR" : "Ver el QR que se envía"}</button>
-                        {openEnvioQr === row.numRef && <img src={shot.qrDataUrl} alt="QR para escanear" width={208} height={208} decoding="async" className={"mx-auto rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a] " + (shot.mode === "live" ? "w-[13rem]" : "w-[9rem]")} />}
+                        {openEnvioQr === row.numRef && <img src={shot.qrDataUrl} alt="QR para escanear" width={208} height={208} decoding="async" className={"qr-scan mx-auto rounded-xl bg-white p-2 " + (shot.mode === "live" ? "w-[13rem]" : "w-[10rem]")} />}
                         {shot.mode === "demo" && (
                           <button type="button" className={ghost} onClick={() => {
                             if (!useKodi.getState().envios.some((item) => item.numRef === row.numRef)) return;
@@ -1071,7 +1062,7 @@ export function KodiApp() {
                         <button type="button" className={ghost} disabled={busy} onClick={() => void openCharge({ amountCents: v.shareCents, concept: `Vaquita: ${v.title}`, counterparty: "Tu parte", vaquitaId: v.id, forceDemo: !sessionLive })}>Ver el código QR</button>
                         {openQr?.vaquitaId === v.id && (
                           <div className="grid gap-2">
-                            <img src={openQr.qrDataUrl} alt="QR de tu parte" width={208} height={208} decoding="async" className={"mx-auto rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a] " + (openQr.mode === "live" ? "w-[13rem]" : "w-[9rem]")} />
+                            <img src={openQr.qrDataUrl} alt="QR de tu parte" width={208} height={208} decoding="async" className={"qr-scan mx-auto rounded-xl bg-white p-2 " + (openQr.mode === "live" ? "w-[13rem]" : "w-[10rem]")} />
                             {openQr.mode === "demo" && (
                               <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: "Tu parte", numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: v.id, direction: "in" }); dropWatch(openQr.numRef); setOpenQr(null); }}>Probar sin banco</button>
                             )}
@@ -1195,7 +1186,7 @@ export function KodiApp() {
                     if (openQrRef.current?.numRef === row.numRef) setOpenQr(null);
                   }}>Cancelar cobro</button>
                 </div>
-                {row.qrDataUrl && shownQr === row.numRef && <img src={row.qrDataUrl} alt="QR del cobro pendiente" width={256} height={256} decoding="async" className={"mx-auto mt-2 rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a] " + (row.mode === "live" ? "w-[16rem]" : "w-[12rem]")} />}
+                {row.qrDataUrl && shownQr === row.numRef && <img src={row.qrDataUrl} alt="QR del cobro pendiente" width={256} height={256} decoding="async" className={"qr-scan mx-auto mt-2 rounded-xl bg-white p-2 " + (row.mode === "live" ? "w-[14rem]" : "w-[11rem]")} />}
               </li>
             ))}
             {movements.map((m) => (
@@ -1255,7 +1246,7 @@ export function KodiApp() {
           <div className="grid w-full max-w-[24rem] gap-3 rounded-3xl border border-line bg-surface p-4 text-center">
             <h2 className="font-display text-2xl">Ya está listo para cobrar</h2>
             <p className="text-justify text-sm text-muted">{showTour && TOUR[tourStep]?.show === "qr" ? "Tranquilo: este QR es de prueba. Nadie paga y no sale dinero." : "Enséñaselo para que se pueda escanear desde su banco y pagar en pesos mexicanos. En cuanto caiga, tu mascota lo recibe y sale a celebrarlo contigo."}</p>
-            <img src={openQr.qrDataUrl} alt="QR de cobro" width={256} height={256} decoding="async" className={"mx-auto rounded-3xl bg-[#fffaf3] p-1.5 shadow-[0_0_0_2px_#e7b34a] " + (openQr.mode === "live" ? "w-[16rem]" : "w-[12rem]")} />
+            <img src={openQr.qrDataUrl} alt="QR de cobro" width={256} height={256} decoding="async" className={"qr-scan mx-auto rounded-xl bg-white p-2 " + (openQr.mode === "live" ? "w-[14rem]" : "w-[11rem]")} />
             <p className="text-sm">Ref {openQr.numRef} · {money(openQr.amountCents)}</p>
             {!(showTour && TOUR[tourStep]?.show === "qr") && openQr.mode === "demo" && (
               <button type="button" className={ghost} onClick={() => { land({ id: crypto.randomUUID(), amountCents: openQr.amountCents, concept: openQr.concept, counterparty: openQr.counterparty, numRef: openQr.numRef, source: "demo", qrId: openQr.id, vaquitaId: openQr.vaquitaId, direction: "in" }); dropWatch(openQr.numRef); setOpenQr(null); }}>
