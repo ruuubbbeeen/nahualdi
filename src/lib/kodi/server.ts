@@ -3,7 +3,7 @@ import { audit, merchantHash, ownedCharge, paymentsFor, pushIdsFor, recordCharge
 import { allowDurable, clientBucket } from "@/lib/kodi/limit";
 import { claimNonce } from "@/lib/kodi/replay";
 import { amountMatches } from "@/lib/kodi/guard";
-import { cajaOf, clearPeySession, readPeyKey, readWebhookSecret, saveWebhookSecret, signDemoLink, verifyDemoLink, webhookOrigin, writeSealedPeyCookie } from "@/lib/kodi/session.server";
+import { cajaOf, clearPeySession, peekDemoLink, readPeyKey, readWebhookSecret, saveWebhookSecret, signDemoLink, verifyDemoLink, webhookOrigin, writeSealedPeyCookie } from "@/lib/kodi/session.server";
 import { paintQr } from "@/lib/kodi/qr-art";
 import { keepQrPng } from "@/lib/kodi/qr-share";
 import { securePeyRequest } from "@/lib/kodi/tls";
@@ -211,6 +211,10 @@ export const signDemoCharge = createServerFn({ method: "POST" })
     if (!(await allowDurable(clientBucket("enlace"), 40, 10 * 60_000))) return { ok: false as const, error: "Demasiados intentos. Espera un momento." };
     return signDemoLink(data);
   });
+
+export const peekDemoCharge = createServerFn({ method: "POST" })
+  .validator((input: { amountCents?: number; concept?: string; who?: string; ref?: string; vaquita?: string; exp?: number; sig?: string; caja?: string }) => input)
+  .handler(async ({ data }) => peekDemoLink(data));
 
 export const verifyDemoCharge = createServerFn({ method: "POST" })
   .validator((input: { amountCents?: number; concept?: string; who?: string; ref?: string; vaquita?: string; exp?: number; sig?: string; caja?: string }) => input)

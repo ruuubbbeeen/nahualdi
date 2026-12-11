@@ -4,7 +4,7 @@ import { BattlePlay, RpgPanel } from "@/components/kodi/rpg-panel";
 import { FAQ_GROUPS } from "@/lib/kodi/faq";
 import { chargeNote, fieldPhone, fieldText, inviteSettled, levelPace, makeRef, money, paymentsLeftLabel, pesosToCents, sourceLabel, stageFor, ticketNote, totals, vaquitaNote, waLink, whenLabel, type Direction, type Source } from "@/lib/kodi/logic";
 import { PETS, petById, type SpeciesId } from "@/lib/kodi/pets";
-import { clearPeyKey, createCodiQr, peySession, publishQr, savePeyKey, signDemoCharge, syncCodiCharge, sendCodiPush, vaquitaPaid, verifyDemoCharge } from "@/lib/kodi/server";
+import { clearPeyKey, createCodiQr, peekDemoCharge, peySession, publishQr, savePeyKey, syncCodiCharge, sendCodiPush, vaquitaPaid } from "@/lib/kodi/server";
 import { type BattleReport } from "@/lib/kodi/rpg";
 import { readPendingCharges, readSessionDemo, useKodi, writePendingCharges, writeSessionDemo, type PendingCharge, type ReceiveInput } from "@/lib/kodi/store";
 
@@ -126,6 +126,7 @@ export function KodiApp() {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [printerHelp, setPrinterHelp] = useState(false);
   const [linkNote, setLinkNote] = useState<string | null>(null);
+  const [guestPay, setGuestPay] = useState<{ qrDataUrl: string; amountCents: number; concept: string; who: string } | null>(null);
   const [waPhone, setWaPhone] = useState("");
   const [vaquitaTitle, setVaquitaTitle] = useState("");
   const [vaquitaGoal, setVaquitaGoal] = useState("");
@@ -321,36 +322,17 @@ export function KodiApp() {
     const exp = Number(params.get("exp"));
     const sig = params.get("sig") || "";
     if (cents == null || !sig) return;
-    const seen = `nahualdi-link-${sig}`;
-    if (sessionStorage.getItem(seen)) return;
     const concept = params.get("concepto") || "Cobro";
     const who = params.get("quien") || "Alguien";
     const ref = params.get("ref") || "";
     const vaquita = params.get("vaquita") || "";
     const caja = params.get("caja") || "";
-    void verifyDemoCharge({ data: { amountCents: cents, concept, who, ref, vaquita, exp, sig, caja } }).then((res) => {
-      if (!res.ok) return setLinkNote("Ese enlace ya se usó o ya venció.");
-      sessionStorage.setItem(seen, "1");
-      setLinkNote("Listo. Ya le avisamos a quien armó la vaquita. Este enlace no se puede usar otra vez.");
-      if (!vaquita || !useKodi.getState().vaquitas.some((row) => row.id === vaquita)) return;
-      const result = useKodi.getState().receive({
-        id: `caja-${vaquita}-${ref}`,
-        amountCents: cents,
-        concept,
-        counterparty: who,
-        numRef: ref,
-        source: "aviso",
-        qrId: null,
-        vaquitaId: vaquita,
-        direction: "in",
-      });
-      if (!result.added) return;
-      setPickedId(`caja-${vaquita}-${ref}`);
-      setReceipt({ direction: "in", amountCents: cents, concept, counterparty: who, source: "aviso", numRef: ref });
-      if (result.battle) {
-        if (vaquitaOpen.current) heldBattle.current = result.battle;
-        else setBattle(result.battle);
-      }
+    void peekDemoCharge({ data: { amountCents: cents, concept, who, ref, vaquita, exp, sig, caja } }).then(async (res) => {
+      if (!res.ok) return setLinkNote("Ese enlace ya venció. Pide que te manden el código otra vez.");
+      const qr = await createCodiQr({ data: { amountCents: cents, concept, numRef: ref || makeRef(), expiration: 900, forceDemo: true, nonce: crypto.randomUUID() } });
+      if (!qr.ok) return setLinkNote("No pude mostrar el código. Pide que te lo manden otra vez.");
+      setGuestPay({ qrDataUrl: qr.qrDataUrl, amountCents: cents, concept, who });
+      setLinkNote("Este es el código para pagar tu parte. Solo por abrirlo no cuenta como pagado.");
     });
   }, [booted]);
 
@@ -654,8 +636,15 @@ export function KodiApp() {
     }
     const text = qrUrl ? chargeNote({ who, amount, concept, ref, demo, qrUrl }) : warm;
     const link = waLink(phone, text);
-    if (popup && !popup.closed) popup.location.href = link;
-    else window.open(link, "nahualdi-wa");
+    try {
+      if (popup && !popup.closed) {
+        popup.location.href = link;
+        return;
+      }
+    } catch {
+      /* el aviso ya quedó; el navegador no dejó mover la ventana */
+    }
+    window.open(link, "_blank", "noopener,noreferrer");
   }
 
   async function sendTicket(row: { direction: Direction; amountCents: number; concept: string; counterparty: string; numRef: string; source: Source; at: number }) {
@@ -740,6 +729,12 @@ export function KodiApp() {
       <main className="mx-auto grid max-w-lg gap-2 px-4 py-3">
         <h1 className="text-center font-display text-3xl">Bienvenido a <span className="text-gold">Nahualdini</span></h1>
         {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
+        {guestPay && (
+          <div className="grid justify-items-center gap-2 rounded-2xl border border-line bg-surface p-3">
+            <p className="text-sm">{guestPay.who} · {money(guestPay.amountCents)} · {guestPay.concept}</p>
+            <img src={guestPay.qrDataUrl} alt="QR para pagar tu parte" width={256} height={256} decoding="async" className="qr-scan w-[14rem] rounded-xl bg-white p-2" />
+          </div>
+        )}
         <p className="text-justify text-sm leading-5 text-muted">Elige a tu ajolote elemental. Te acompañará de forma permanente y recibirá contigo cada pago que entre a tu caja.</p>
         <PetChoices draftId={draftId} onPick={setDraftId} />
         <label className="text-sm">
@@ -838,6 +833,12 @@ export function KodiApp() {
       {dataMode === "slow" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles lentos. Revisamos el pago cada 16 segundos.</p>}
       {dataMode === "save" && <p className="rounded-2xl border border-gold px-3 py-2 text-sm">Datos móviles. Revisamos el pago cada 10 segundos para gastar menos.</p>}
       {linkNote && <p className="rounded-2xl bg-gold px-3 py-2 text-sm text-ink">{linkNote}</p>}
+      {guestPay && (
+        <div className="grid max-w-lg justify-items-center gap-2 rounded-2xl border border-line bg-surface p-3">
+          <p className="text-sm">{guestPay.who} · {money(guestPay.amountCents)} · {guestPay.concept}</p>
+          <img src={guestPay.qrDataUrl} alt="QR para pagar tu parte" width={256} height={256} decoding="async" className="qr-scan w-[14rem] rounded-xl bg-white p-2" />
+        </div>
+      )}
       <header className="grid max-w-full grid-cols-[minmax(0,1fr)_7.25rem] items-center gap-3 sm:grid-cols-[minmax(0,28rem)_13rem]">
         <div>
           <p className="text-xs font-semibold tracking-widest text-gold">NAHUALDINI</p>
@@ -931,25 +932,33 @@ export function KodiApp() {
                   setEnvioQr((prev) => ({ ...prev, [numRef]: { id: qr.id, qrDataUrl: qr.qrDataUrl, mode: qr.mode } }));
                   useKodi.getState().addEnvio({ who: whoOut, phone, amountCents: cents, concept: conceptOut, numRef });
                   if (qr.mode === "live") armWatch({ qrId: qr.id, numRef, amountCents: cents, concept: conceptOut, counterparty: whoOut, vaquitaId: null, qrDataUrl: qr.qrDataUrl, mode: "live" });
-                  const blob = await (await fetch(qr.qrDataUrl)).blob();
-                  const file = new File([blob], "cobro-nahualdini.png", { type: "image/png" });
+                  const push = await sendCodiPush({ data: { amountCents: cents, concept: conceptOut, numRef, phone, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
+                  if (!push.ok) setError(push.error);
                   const warm = chargeNote({ who: whoOut, amount: money(cents), concept: conceptOut, ref: numRef, demo: qr.mode === "demo" });
-                  if (navigator.canShare?.({ files: [file] })) {
-                    try {
+                  try {
+                    const blob = await (await fetch(qr.qrDataUrl)).blob();
+                    const file = new File([blob], "cobro-nahualdini.png", { type: "image/png" });
+                    let shared = false;
+                    if (typeof navigator.canShare === "function") {
+                      try {
+                        shared = navigator.canShare({ files: [file] });
+                      } catch {
+                        shared = false;
+                      }
+                    }
+                    if (shared) {
                       await navigator.share({ files: [file], text: warm, title: "Nahualdini" });
                       popup?.close();
-                    } catch (err) {
-                      if ((err as Error).name === "AbortError") popup?.close();
-                      else await openWhatsApp(popup, phone, warm, qr.qrDataUrl, numRef, conceptOut, money(cents), whoOut, qr.mode === "demo");
+                    } else {
+                      await openWhatsApp(popup, phone, warm, qr.qrDataUrl, numRef, conceptOut, money(cents), whoOut, qr.mode === "demo");
                     }
-                  } else {
-                    await openWhatsApp(popup, phone, warm, qr.qrDataUrl, numRef, conceptOut, money(cents), whoOut, qr.mode === "demo");
+                  } catch (err) {
+                    if ((err as Error).name === "AbortError") popup?.close();
+                    else await openWhatsApp(popup, phone, warm, qr.qrDataUrl, numRef, conceptOut, money(cents), whoOut, qr.mode === "demo");
                   }
-                  const push = await sendCodiPush({ data: { amountCents: cents, concept: conceptOut, numRef, phone, forceDemo: !sessionLive, nonce: crypto.randomUUID() } });
-                  if (!push.ok) return setError(push.error);
                 } catch {
                   popup?.close();
-                  setError("Se cortó la red. Inténtalo otra vez.");
+                  setError("No pude armar el aviso. Revisa tu internet e inténtalo otra vez.");
                 } finally {
                   busyRef.current = false;
                   setBusy(false);
@@ -1095,14 +1104,20 @@ export function KodiApp() {
                           busyRef.current = true;
                           setBusy(true);
                           if (!sessionLive) {
-                            const ref = makeRef();
-                            void signDemoCharge({ data: { amountCents: v.shareCents, concept, who, ref, vaquita: v.id, exp: 0 } }).then((signed) => {
-                              if (!signed.ok) return setError(signed.error);
-                              useKodi.getState().addInvite(v.id, { name: who, phone, numRef: ref, amountCents: v.shareCents });
+                            const popup = window.open("", "nahualdi-wa");
+                            const numRef = makeRef();
+                            void (async () => {
+                              const qr = await createCodiQr({ data: { amountCents: v.shareCents, concept, numRef, expiration: 900, forceDemo: true, nonce: crypto.randomUUID() } });
+                              if (!qr.ok) {
+                                popup?.close();
+                                return setError(qr.error);
+                              }
+                              useKodi.getState().addInvite(v.id, { name: who, phone, numRef, amountCents: v.shareCents });
                               setInviteDraft({ ...inviteDraft, [v.id]: { name: "", phone: "" } });
-                              const link = `${window.location.origin}${window.location.pathname}?cobro=1&monto=${v.shareCents / 100}&concepto=${encodeURIComponent(signed.concept)}&quien=${encodeURIComponent(signed.who)}&ref=${signed.ref}&vaquita=${signed.vaquita}&exp=${signed.exp}&caja=${encodeURIComponent(signed.caja)}&sig=${encodeURIComponent(signed.sig)}`;
-                              window.open(waLink(phone, vaquitaNote({ who, amount: money(v.shareCents), title: v.title, link, demo: true })), "_blank", "noopener,noreferrer");
-                            }).finally(() => { busyRef.current = false; setBusy(false); });
+                              setGuestPay({ qrDataUrl: qr.qrDataUrl, amountCents: v.shareCents, concept, who });
+                              const warm = vaquitaNote({ who, amount: money(v.shareCents), title: v.title, link: "El código para pagar va en este mensaje.", demo: true });
+                              await openWhatsApp(popup, phone, warm, qr.qrDataUrl, numRef, concept, money(v.shareCents), who, true);
+                            })().catch(() => setError("No pude abrir WhatsApp. El código sigue aquí.")).finally(() => { busyRef.current = false; setBusy(false); });
                             return;
                           }
                           const popup = window.open("", "nahualdi-wa");
@@ -1115,6 +1130,7 @@ export function KodiApp() {
                             }
                             useKodi.getState().addInvite(v.id, { name: who, phone, numRef, amountCents: v.shareCents });
                             setInviteDraft({ ...inviteDraft, [v.id]: { name: "", phone: "" } });
+                            setGuestPay({ qrDataUrl: qr.qrDataUrl, amountCents: v.shareCents, concept, who });
                             armWatch({ qrId: qr.id, numRef, amountCents: v.shareCents, concept, counterparty: who, vaquitaId: v.id, qrDataUrl: qr.qrDataUrl, mode: "live" });
                             const warm = vaquitaNote({ who, amount: money(v.shareCents), title: v.title, link: "El código QR va junto con este mensaje.", demo: false });
                             await openWhatsApp(popup, phone, warm, qr.qrDataUrl, numRef, concept, money(v.shareCents), who, false);
@@ -1122,6 +1138,9 @@ export function KodiApp() {
                             if (!push.ok) setError(push.error);
                           })().finally(() => { busyRef.current = false; setBusy(false); });
                         }}>Mandar el cobro por WhatsApp</button>
+                        {guestPay && (
+                          <img src={guestPay.qrDataUrl} alt="QR que se manda" width={256} height={256} decoding="async" className="qr-scan mx-auto w-[13rem] rounded-xl bg-white p-2" />
+                        )}
                         {error && <p className="text-sm text-gold">{error}</p>}
                       </div>
                       <button type="button" className={primary} onClick={closeVaquita}>Cerrar</button>

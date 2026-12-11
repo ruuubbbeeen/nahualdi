@@ -284,6 +284,28 @@ export async function signDemoLink(data: Partial<ChargeLink> | undefined): Promi
   }
 }
 
+export async function peekDemoLink(data: (Partial<ChargeLink> & { sig?: string }) | undefined): Promise<{ ok: true; amountCents: number; concept: string; who: string; ref: string } | { ok: false }> {
+  const amountCents = data?.amountCents;
+  const exp = data?.exp;
+  const caja = cleanCaja(data?.caja);
+  if (typeof amountCents !== "number" || typeof exp !== "number" || !Number.isInteger(amountCents) || !Number.isInteger(exp) || !caja) return { ok: false };
+  const link: ChargeLink = {
+    amountCents,
+    concept: String(data?.concept ?? "").slice(0, 40),
+    who: String(data?.who ?? "").slice(0, 40),
+    ref: String(data?.ref ?? "").replace(/\D/g, "").slice(0, 12),
+    vaquita: String(data?.vaquita ?? "").replace(/[^\w-]/g, "").slice(0, 40),
+    exp,
+    caja,
+  };
+  try {
+    if (!verifyCharge(await linkSecret(), link, String(data?.sig ?? ""))) return { ok: false };
+    return { ok: true, amountCents: link.amountCents, concept: link.concept, who: link.who, ref: link.ref };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function verifyDemoLink(data: (Partial<ChargeLink> & { sig?: string }) | undefined): Promise<{ ok: boolean }> {
   const amountCents = data?.amountCents;
   const exp = data?.exp;
